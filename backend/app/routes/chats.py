@@ -241,6 +241,10 @@ def get_chat(chat_id: str, request: Request):
     run_info = None
     if last_run:
         run_info = {"id": last_run["id"], "status": last_run["status"], "checkpoint_before": last_run["checkpoint_before"], "active": chat_id in runs.ACTIVE and runs.ACTIVE[chat_id] == last_run["id"]}
+        live_run = runs.RUNS.get(last_run["id"])
+        if run_info["active"] and live_run is not None:
+            run_info["resume"] = getattr(live_run, "resume_seq", 0)
+            run_info["seq"] = len(live_run.events)
         if last_run["status"] == "running" and not run_info["active"]:
             db.update("runs", "id", last_run["id"], {"status": "stopped"})
             run_info["status"] = "stopped"

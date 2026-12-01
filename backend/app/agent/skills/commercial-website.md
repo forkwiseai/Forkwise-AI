@@ -49,7 +49,7 @@ Persian or Arabic sites: `dir="rtl"`, `lang="fa"`, Vazirmatn font, Persian digit
 - Scroll to top on route change, active nav link, 404 route.
 
 ## 5. Verify every page
-1. `npm run build` passes with no errors.
+1. `npm run build` passes with no errors, and check_project (with the user's request as goal) lists nothing.
 2. Start it and open **every** route with `screenshot` (desktop 1280 and phone 390). Fix anything broken,
    cramped, overflowing or empty.
 3. Click through the nav and footer: every link lands on a real page.

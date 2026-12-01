@@ -145,8 +145,8 @@ function parseArgs(raw) {
   }
 }
 
-function LiveText({ text }) {
-  const shown = useSmoothText(text)
+function LiveText({ text, instant }) {
+  const shown = useSmoothText(text, instant)
   return <Markdown text={shown} />
 }
 
@@ -238,7 +238,7 @@ export default function MessageList({ state, wid, respond, onPreview, onRewind, 
               {lastTurn && live.running && (
                 <div className="fw-assistant-step fw-live">
                   <Reasoning text={live.reasoning} live />
-                  {live.text && <LiveText text={live.text} />}
+                  {live.text && <LiveText text={live.text} instant={live.seq < (live.replayTo || 0)} />}
                   {drafts.map((draft, i) => <DraftCall key={i} draft={draft} />)}
                 </div>
               )}

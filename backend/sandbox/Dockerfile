@@ -22,7 +22,7 @@ RUN apt-get update \
     && (apt-get install -y --no-install-recommends fonts-noto-core fonts-noto-color-emoji || true) \
     && rm -rf /var/lib/apt/lists/*
 
-RUN pip install --no-cache-dir \
+RUN pip install --no-cache-dir playwright==1.49.1 \
         requests httpx beautifulsoup4 lxml pandas numpy matplotlib openpyxl \
         fastapi uvicorn flask pillow python-docx python-pptx xlsxwriter reportlab pypdf yt-dlp \
         seaborn plotly scipy scikit-learn qrcode[pil] markdown jinja2 pyyaml tabulate edge-tts

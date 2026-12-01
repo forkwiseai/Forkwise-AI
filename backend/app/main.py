@@ -77,6 +77,16 @@ async def gatekeeper(request: Request, call_next):
     return response
 
 
+async def not_found(request: Request, problem):
+    """No Forkwise route matched. A reload inside a previewed single page app lands here; send it back to the preview."""
+    if getattr(problem, "status_code", 404) == 404 and "endpoint" not in request.scope:
+        back = preview.remember_redirect(request)
+        if back is not None:
+            return back
+    return JSONResponse({"detail": getattr(problem, "detail", "Not Found")}, status_code=getattr(problem, "status_code", 404), headers=getattr(problem, "headers", None))
+
+
+app.add_exception_handler(404, not_found)
 app.add_middleware(BaseHTTPMiddleware, dispatch=gatekeeper)
 app.add_middleware(
     CORSMiddleware,

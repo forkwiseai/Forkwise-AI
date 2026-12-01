@@ -60,6 +60,7 @@ function reducer(state, action) {
   }
   if (action.type === "clearError") return { ...state, live: { ...state.live, error: "" } }
   if (action.type === "event") return applyEvent(state, action.event)
+  if (action.type === "replay") return { ...state, live: { ...state.live, replayTo: action.to } }
   return state
 }
 
@@ -165,7 +166,8 @@ export function useChat(chatId, handlers) {
       dispatch({ type: "loaded", data, keepLive })
       return data
     } catch (problem) {
-      dispatch({ type: "notFound" })
+      // Offline is not "not found": keep what is on screen and let the reconnect pick it up.
+      if (problem.status !== 0) dispatch({ type: "notFound" })
       return null
     }
   }, [chatId])
@@ -187,6 +189,7 @@ export function useChat(chatId, handlers) {
         setTimeout(async () => {
           const data = await load(true)
           if (data && data.run && data.run.active) listen(runId, seqRef.current)
+          else if (!data) pausedRun.current = runId // offline: resume when the connection is back
         }, 1500)
       }
     })
@@ -216,10 +219,20 @@ export function useChat(chatId, handlers) {
         })
       }
     }
+    function back() {
+      // The connection returned: refresh the chat and pick up the live run where it was.
+      const runId = pausedRun.current || listeningRun.current
+      pausedRun.current = null
+      load(true).then((data) => {
+        if (data && data.run && data.run.active) listen(data.run.id, data.run.id === runId ? seqRef.current : (data.run.resume || 0))
+      })
+    }
     document.addEventListener("visibilitychange", changed)
+    window.addEventListener("fw-reconnected", back)
     return () => {
       clearTimeout(timer)
       document.removeEventListener("visibilitychange", changed)
+      window.removeEventListener("fw-reconnected", back)
     }
   }, [load, listen])
 
@@ -228,7 +241,12 @@ export function useChat(chatId, handlers) {
     pausedRun.current = null
     dispatch({ type: "reset" })
     load(false).then((data) => {
-      if (alive && data && data.run && data.run.active) listen(data.run.id, 0)
+      if (alive && data && data.run && data.run.active) {
+        // Earlier steps are already in the saved messages: pick up at the current step, and show what it
+        // already wrote at once instead of typing the whole run out again.
+        dispatch({ type: "replay", to: data.run.seq || 0 })
+        listen(data.run.id, data.run.resume || 0)
+      }
     })
     return () => {
       alive = false

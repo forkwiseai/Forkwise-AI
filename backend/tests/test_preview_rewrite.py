@@ -63,3 +63,27 @@ def test_local_refs_ignore_comments_and_external_links():
 def test_page_refs_find_scripts_styles_and_images():
     html = '<link href="/a.css"><script type="module" src="/src/main.jsx"></script><img src="logo.png"><a href="#top">x</a><a href="https://x.dev/y.js">y</a>'
     assert preview.local_refs(html, "http://x/")[:2] == ["/a.css", "/src/main.jsx"]
+
+
+def test_single_page_apps_get_a_clean_address_for_their_router():
+    spa = preview.rewrite_html('<html><head></head><body><div id="root"></div><script type="module" src="/src/main.jsx"></script></body></html>', P)
+    assert "history.replaceState" in spa and "fw_preview=" in spa
+    plain = preview.rewrite_html("<html><head></head><body><a href='/about.html'>About</a></body></html>", P)
+    assert "history.replaceState" not in plain and 'fetch' in plain
+
+
+def test_reload_of_a_client_route_returns_to_the_preview(monkeypatch, tmp_path):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from app import config, main
+    monkeypatch.setattr(config, "WORKSPACES_DIR", tmp_path)
+    (tmp_path / "wabc0123456789abc").mkdir()
+    client = TestClient(main.app)
+    client.cookies.set("fw_preview", "/p/wabc0123456789abc/5173")
+    back = client.get("/cart?x=1", follow_redirects=False)
+    assert back.status_code == 307 and back.headers["location"] == P + "/cart?x=1"
+    assert client.get("/api/does-not-exist", follow_redirects=False).status_code == 404
+    client.cookies.set("fw_preview", "/p/wdeadbeefdeadbeef/5173")
+    assert client.get("/cart", follow_redirects=False).status_code == 404
+    client.cookies.clear()
+    assert client.get("/cart", follow_redirects=False).status_code == 404

@@ -1,4 +1,4 @@
-READ_ONLY = ["read_file", "list_dir", "glob", "grep", "web_search", "web_fetch", "todo_write", "job_output", "monitor", "advisor", "ask_user", "use_skill", "forkwise_app", "memory", "screenshot", "exit_plan_mode"]
+READ_ONLY = ["read_file", "list_dir", "glob", "grep", "web_search", "web_fetch", "todo_write", "job_output", "monitor", "advisor", "ask_user", "use_skill", "forkwise_app", "check_project", "memory", "screenshot", "exit_plan_mode"]
 BROWSER_READ_ONLY = ["screenshot", "read", "tabs", "wait"]
 COMPUTER_READ_ONLY = ["screenshot", "info", "windows", "wait"]
 
@@ -197,6 +197,10 @@ BUILTIN = [
     }, ["name", "description", "instructions"]),
     fn("forkwise_app", "Look up how Forkwise itself works: where each setting is, and which accounts the user has connected right now (GitHub, Google, Hugging Face, Modal, Chrome extension, desktop app, own API keys). Use it BEFORE you tell the user where to click or when something is missing (a Gmail or GitHub tool you do not have, a Hugging Face model you cannot reach, a browser or computer you cannot control). It shows the user a Connect button. Never guess menu names.", {
         "what": string("A topic: all, github, google, gmail, huggingface, modal, browser, computer, providers, plugins, security, automations, video, billing."),
+    }),
+    fn("check_project", "Inspect a project folder for the mistakes that break apps in the preview and on a fresh install: two routers (white page), API calls hard-coded to http://localhost, wrong default imports, ${...} inside quotes, empty folders, Python packages missing from requirements.txt, files over 450 lines, and the pages a real shop or website needs (sign in, sign up, cart, checkout, privacy, terms, contact, 404). Run it after building a feature and before saying a site or app is done. Read-only, takes a second.", {
+        "path": string("Project folder, for example shop or shop/web. Default: the workspace."),
+        "goal": string("Optional: what the user asked for (for example 'online shop'), to check the pages it needs."),
     }),
     fn("use_skill", "Load the full instructions of a saved skill.", {
         "name": string("Skill name."),

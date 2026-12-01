@@ -8,6 +8,23 @@ import sys
 import time
 from pathlib import Path
 
+
+def ensure_playwright():
+    """The image's browsers belong to playwright 1.49.1. If the Python package is missing (an image built before it
+    was added), install exactly that version for this user instead of failing every screenshot."""
+    try:
+        import playwright  # noqa: F401
+        return
+    except ImportError:
+        pass
+    import site
+    import subprocess
+    subprocess.run([sys.executable, "-m", "pip", "install", "--user", "--quiet", "--disable-pip-version-check", "playwright==1.49.1"], check=False, timeout=240)
+    user_site = site.getusersitepackages()
+    if user_site not in sys.path:
+        sys.path.append(user_site)
+
+
 SOCKET = "/tmp/fwb-" + hashlib.md5(os.getcwd().encode()).hexdigest()[:12] + ".sock"
 IDLE_SECONDS = 900
 
@@ -39,6 +56,7 @@ MARK_JS = """
 
 
 async def serve():
+    ensure_playwright()
     from playwright.async_api import async_playwright
     player = await async_playwright().start()
     browser = await player.chromium.launch(args=["--no-sandbox", "--disable-dev-shm-usage"])

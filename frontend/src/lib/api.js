@@ -1,3 +1,5 @@
+import { reportUnreachable } from "./connection"
+
 export const API = (import.meta.env.VITE_API_URL || "").replace(/\/$/, "")
 
 export function apiUrl(path) {
@@ -16,6 +18,7 @@ async function request(method, url, body) {
   try {
     response = await fetch(API + url, options)
   } catch (problem) {
+    reportUnreachable()
     const error = new Error("Cannot reach the Forkwise server. Check your connection and try again.")
     error.status = 0
     throw error

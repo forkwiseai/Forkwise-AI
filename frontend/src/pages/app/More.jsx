@@ -203,15 +203,18 @@ function CheckoutDialog({ plan, yearly, info, onClose }) {
     }
   }, [plan])
 
+  const credits = Boolean(plan && plan.key === "credits")
+  const [pack, setPack] = useState(10)
+  useEffect(() => { if (plan && plan.pack) setPack(plan.pack) }, [plan])
   const prices = (info && info.prices && plan && info.prices[plan.key]) || {}
-  const total = prices[period] || 0
+  const total = credits ? pack : prices[period] || 0
   const perMonth = period === "year" ? Math.round((total / 12) * 100) / 100 : total
   const chosen = methods.find((item) => item.key === method) || {}
 
   async function pay() {
     setBusy(true)
     try {
-      const data = await api.post("/api/billing/checkout", { plan: plan.key, period, method, coin })
+      const data = await api.post("/api/billing/checkout", { plan: plan.key, period: credits ? String(pack) : period, method, coin })
       if (data.invoice) {
         setInvoice(data.invoice)
         setBusy(false)
@@ -225,19 +228,29 @@ function CheckoutDialog({ plan, yearly, info, onClose }) {
   }
 
   return (
-    <Dialog open={Boolean(plan)} onClose={onClose} size="md" title={plan ? "Upgrade to " + plan.name : ""} description={invoice ? "Pay from any wallet, for example Trust Wallet. The payment goes straight to Forkwise's wallet." : method === "card" ? "You'll finish on a secure payment page. Your card details never touch Forkwise servers." : "Choose a coin and network. You'll get an address and an exact amount to send."}
+    <Dialog open={Boolean(plan)} onClose={onClose} size="md" title={plan ? (credits ? "Buy extra usage" : "Upgrade to " + plan.name) : ""} description={invoice ? "Pay from any wallet, for example Trust Wallet. The payment goes straight to Forkwise's wallet." : method === "card" ? "You'll finish on a secure payment page. Your card details never touch Forkwise servers." : "Choose a coin and network. You'll get an address and an exact amount to send."}
       footer={invoice ? <Button variant="ghost" onClick={onClose}>Close</Button> : <><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" icon={Lock} loading={busy} disabled={!chosen.enabled || (method === "crypto" && !coin)} onClick={pay}>{"Continue to payment · $" + total}</Button></>}>
       {plan && invoice && <CryptoInvoice invoice={invoice} onPaid={() => { setTimeout(() => window.location.assign("/app/billing?paid=1"), 1500) }} />}
       {plan && !invoice && (
         <div className="fw-checkout">
-          <div className="fw-checkout-periods" role="radiogroup">
+          {credits && (
+            <div className="fw-checkout-periods fw-credit-packs" role="radiogroup">
+              {((info && info.credit_packs) || [5, 10, 25, 50]).map((value) => (
+                <button key={value} type="button" role="radio" aria-checked={pack === value} className={cx("fw-checkout-period", pack === value && "is-on")} onClick={() => setPack(value)}>
+                  <span><strong>${value}</strong></span>
+                  <small>of model usage</small>
+                </button>
+              ))}
+            </div>
+          )}
+          {!credits && <div className="fw-checkout-periods" role="radiogroup">
             {["month", "year"].map((value) => (
               <button key={value} type="button" role="radio" aria-checked={period === value} className={cx("fw-checkout-period", period === value && "is-on")} onClick={() => setPeriod(value)}>
                 <span><strong>{value === "year" ? "Yearly" : "Monthly"}</strong>{value === "year" && <Badge tone="blue">Save 20%</Badge>}</span>
                 <small>{"$" + (value === "year" ? Math.round(((prices.year || 0) / 12) * 100) / 100 : prices.month || 0) + " / month"}{value === "year" ? ", billed $" + (prices.year || 0) + " once" : ""}</small>
               </button>
             ))}
-          </div>
+          </div>}
           <div className="fw-field">
             <span className="fw-field-label">Pay with</span>
             <div className="fw-checkout-methods">
@@ -257,14 +270,14 @@ function CheckoutDialog({ plan, yearly, info, onClose }) {
             </div>
           )}
           <div className="fw-checkout-summary">
-            <div><span>{plan.name} · {period === "year" ? "12 months" : "30 days"}</span><span>${total}</span></div>
-            {period === "year" && <div className="fw-muted"><span>That's ${perMonth} a month</span><span /></div>}
+            <div><span>{credits ? "Extra usage credits, used only after your plan's limit" : plan.name + " · " + (period === "year" ? "12 months" : "30 days")}</span><span>${total}</span></div>
+            {!credits && period === "year" && <div className="fw-muted"><span>That's ${perMonth} a month</span><span /></div>}
             <div className="fw-checkout-total"><span>Due today</span><strong>${total}</strong></div>
           </div>
           <ul className="fw-checkout-trust">
             <li><ShieldCheck size={13} />{method === "card" ? "Processed by Lemon Squeezy, our merchant of record. Taxes are added at checkout where required." : "Paid straight to Forkwise's wallet. Your plan turns on by itself when the network confirms the payment."}</li>
             <li><Mail size={13} />A receipt goes to {user.email}.</li>
-            <li><RotateCcw size={13} />No automatic renewal. Pay again any time to extend.</li>
+            <li><RotateCcw size={13} />{credits ? "Credits never expire and are only spent when your plan's daily or weekly limit is used up." : "No automatic renewal. Pay again any time to extend."}</li>
           </ul>
         </div>
       )}
@@ -346,6 +359,29 @@ export function Billing() {
           </section>
         </div>
 
+        {info && current !== "free" && (
+          <section className="fw-credits">
+            <div className="fw-credits-main">
+              <span className="fw-stat-label">Extra usage credits</span>
+              <strong className="fw-credits-balance">${(info.credits || 0).toFixed(2)}</strong>
+              <p>{info.limits && info.limits.on_credits ? "Your plan's limit is reached; the agent is running on credits now." : "When today's or this week's limit is reached, the agent keeps working and the extra cost comes from these credits."}</p>
+              <label className="fw-credits-toggle">
+                <input type="checkbox" checked={info.use_credits !== false} onChange={async (event) => {
+                  const on = event.target.checked
+                  setInfo({ ...info, use_credits: on })
+                  try { await api.post("/api/auth/settings", { settings: { use_credits: on } }) } catch (problem) { setInfo({ ...info, use_credits: !on }) }
+                }} />
+                Use credits when I reach my limit
+              </label>
+            </div>
+            <div className="fw-credits-packs">
+              {(info.credit_packs || [5, 10, 25, 50]).map((value) => (
+                <Button key={value} variant="secondary" disabled={!info.enabled} onClick={() => setBuying({ key: "credits", name: "Extra usage", pack: value })}>+${value}</Button>
+              ))}
+            </div>
+          </section>
+        )}
+
         <div className="fw-plans-bar">
           <h2 className="fw-section-label">Plans</h2>
           <Segmented size="sm" value={yearly ? "year" : "month"} onChange={(value) => setYearly(value === "year")} options={[{ value: "month", label: "Monthly" }, { value: "year", label: "Yearly · save 20%" }]} />
@@ -384,7 +420,7 @@ export function Billing() {
               {info && info.payments.map((row) => (
                 <tr key={row.id}>
                   <td>{shortDate(row.created_at)}</td>
-                  <td>{planName(row.plan)} · {row.period === "year" ? "yearly" : "monthly"}</td>
+                  <td>{row.plan === "credits" ? "Extra usage credits" : planName(row.plan) + " · " + (row.period === "year" ? "yearly" : "monthly")}</td>
                   <td className="fw-muted">{row.invoice_id === "card" ? "Card" : "Crypto"}</td>
                   <td className="is-num">${row.amount}</td>
                   <td><Badge tone={row.status === "paid" ? "blue" : row.status === "amount_mismatch" ? "red" : "neutral"} dot>{row.status === "paid" ? "Paid" : row.status === "created" ? "Not paid" : row.status === "amount_mismatch" ? "Amount too low" : planName(row.status)}</Badge></td>

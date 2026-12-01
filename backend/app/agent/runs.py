@@ -4,7 +4,7 @@ import json
 import time
 import traceback
 from app import db, config, pricing, plans
-from app.agent import verifier, toolcatalog, budget, capability, claims, engine, codecheck, agents, advisor
+from app.agent import weblint, verifier, toolcatalog, budget, capability, claims, engine, codecheck, agents, advisor
 from app.agent import llm, tools, specs, prompt, checkpoints, sandbox, integrations, local, leaks
 
 RUNS = {}
@@ -60,16 +60,21 @@ class Run:
         self.cost = 0.0
         self.cached_tokens = 0
         self.money_left = None
+        self.plan_left = None
         if user and not user.get("is_admin") and not (model and model.get("own")):
             from app import plans
             self.limit = plans.daily_limit(user)
             if self.limit > 0:
                 used = db.usage_today(user["id"])
                 self.used_before = int(used.get("tokens_in") or 0) + int(used.get("tokens_out") or 0)
+            self.plan_left = plans.plan_left(user)
             self.money_left = plans.money_left(user)
 
     def emit(self, kind, data=None):
         event = {"seq": len(self.events), "type": kind, "time": time.time()}
+        if kind in ("step", "start"):
+            # Where a page that opens mid-run starts listening: earlier steps are already saved as messages.
+            self.resume_seq = event["seq"]
         if data:
             for key in data:
                 event[key] = data[key]
@@ -336,6 +341,9 @@ def build_engine(run):
                 if path:
                     run.step_edits.add(path)
                     report = await codecheck.quick(run, path)
+                    lint = edit_lint(run, path)
+                    if lint:
+                        report = (report + "\n" if report else "") + "\n".join("- " + item for item in lint)
                     if report:
                         outcome["text"] = outcome["text"] + "\n\nCode check of " + path + " found problems:\n" + report
                         outcome.setdefault("meta", {})["diagnostics"] = report[:2000]
@@ -944,6 +952,70 @@ def honesty_problems(run):
     return problems
 
 
+def project_roots_of(paths):
+    """The project folders the agent worked in: the first folder of each path, or "" for files at the top."""
+    roots = {}
+    for path in paths:
+        clean = str(path).replace("\\", "/").lstrip("./")
+        head = clean.split("/", 1)[0] if "/" in clean else ""
+        roots.setdefault(head, []).append(clean[len(head) + 1:] if head else clean)
+    return roots
+
+
+def edit_lint(run, path):
+    """Right after an edit: the mistakes in that file, and a second router if the file just made one."""
+    try:
+        target = sandbox.resolve(run.wid, path)
+        if not target.is_file() or target.stat().st_size > 400000:
+            return []
+        text = target.read_text(encoding="utf-8", errors="replace")
+        found = weblint.file_problems(path, text)
+        if str(path).endswith(".py"):
+            folder = target.parent
+            for _ in range(4):
+                if (folder / "requirements.txt").exists():
+                    mine = target.relative_to(folder).as_posix()
+                    files = [("requirements.txt", weblint.read(folder / "requirements.txt")), (mine, text)]
+                    found.extend(weblint.python_problems(files))
+                    break
+                if folder == sandbox.host_root(run.wid):
+                    break
+                folder = folder.parent
+        if weblint.routers_in([(path, text)]):
+            clean = str(path).replace("\\", "/").lstrip("./")
+            head = clean.split("/", 1)[0] if "/" in clean else ""
+            root = sandbox.resolve(run.wid, head) if head else sandbox.host_root(run.wid)
+            files = []
+            for rel, full in weblint.walk(root):
+                if rel.endswith(weblint.WEB_SOURCE):
+                    files.append((rel, weblint.read(full)))
+            makers = weblint.routers_in(files)
+            if len(makers) > 1:
+                found.append("This makes a second router: " + ", ".join(makers[:4]) + " each create one. React stops with an error and the page goes white. Keep only the <BrowserRouter> in main.jsx; App.jsx should use <Routes> and <Route> only.")
+        return found
+    except Exception:
+        return []
+
+
+def lint_problems(run, sources):
+    """weblint over every project the agent wrote to (the size check only looks at files it wrote itself)."""
+    problems = []
+    request = getattr(run, "request", "")
+    for head, inside in list(project_roots_of(sources).items())[:4]:
+        try:
+            root = sandbox.resolve(run.wid, head) if head else sandbox.host_root(run.wid)
+            if head == "" and len(list(root.iterdir())) > 60:
+                continue
+            problems.extend(weblint.project_problems(root, request, set(inside)))
+        except Exception:
+            traceback.print_exc()
+    seen = []
+    for item in problems:
+        if item not in seen:
+            seen.append(item)
+    return seen[:8]
+
+
 def finish_problems(run):
     wrote = getattr(run, "wrote", {})
     problems = honesty_problems(run)
@@ -966,12 +1038,8 @@ def finish_problems(run):
             problems.append("The user asked for " + str(wanted) + " pages and you built " + str(len(built)) + ". Build every page with real content, link them all from the navigation or footer, and open each one to check it.")
     if not run.local:
         problems.extend(content_problems(run, sources))
-    big = []
-    for path in sources:
-        if wrote[path] > 450:
-            big.append(path + " (" + str(wrote[path]) + " lines)")
-    if big:
-        problems.append("Very large single files: " + ", ".join(big[:4]) + ". Real projects split these into pages, components, hooks, services and routes. Split them and keep the app working.")
+    if not run.local:
+        problems.extend(lint_problems(run, sources))
     app_files = []
     has_pages = False
     for path in sources:
@@ -1202,6 +1270,11 @@ async def run_main(run, first_text):
         db.add_usage(run.user["id"], run.tokens_in, run.tokens_out, True)
     try:
         db.add_cost(run.user["id"], getattr(run, "cost", 0.0), getattr(run, "cached_tokens", 0))
+        if not (run.model and run.model.get("own")) and not run.user.get("is_admin"):
+            from app import plans
+            used = plans.charge_overflow(run.user, getattr(run, "cost", 0.0), getattr(run, "plan_left", None))
+            if used > 0:
+                run.emit("notice", {"text": "This task used $" + format(used, ".2f") + " of your extra usage credits."})
     except Exception:
         traceback.print_exc()
     chat = db.one_row("SELECT title FROM chats WHERE id = ?", (run.chat["id"],))

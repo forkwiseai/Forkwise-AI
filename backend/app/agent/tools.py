@@ -179,12 +179,53 @@ def nearest_hint(text, old):
     if best < 0 or score < 0.6:
         return "Nothing close to it is in the file. Read the file (read_file) and copy the lines you want to change exactly."
     start = max(0, best - 1)
-    end = min(len(lines), best + max(len(wanted), 1) + 2)
+    end = min(len(lines), best + min(max(len(wanted), 1), 10) + 2)
     block = "\n".join(str(number + 1) + ": " + lines[number] for number in range(start, end))
     flat_old = " ".join(wanted)
     flat_new = " ".join(line.strip() for line in lines[best:best + len(wanted)])
     same = "The words match but spaces, tabs or line breaks differ. " if flat_old == flat_new else ""
     return same + "The closest text in the file is (line number: text):\n" + block + "\nCopy from these lines exactly, without the line numbers."
+
+
+def indent_of(line):
+    return line[: len(line) - len(line.lstrip(" \t"))]
+
+
+def loose_replace(text, old, new, replace_all=False):
+    """Matches old_string line by line ignoring the spaces and tabs at the start and end of each line (the usual
+    reason a copied block does not match: a trailing space, tabs, or a different indent). Applies only when the
+    match is unique (or replace_all); the new text is re-indented to the file's indent. None when nothing fits."""
+    wanted = old.strip("\n").split("\n")
+    if not any(line.strip() for line in wanted):
+        return None
+    keys = [line.strip() for line in wanted]
+    lines = text.split("\n")
+    size = len(keys)
+    hits = []
+    index = 0
+    while index + size <= len(lines):
+        if all(lines[index + offset].strip() == keys[offset] for offset in range(size)):
+            hits.append(index)
+            index = index + size
+        else:
+            index = index + 1
+    if not hits or (len(hits) > 1 and not replace_all):
+        return None
+    first = next(offset for offset, key in enumerate(keys) if key)
+    replacement_lines = new.strip("\n").split("\n") if new.strip("\n") else []
+    for start in reversed(hits):
+        theirs = indent_of(wanted[first])
+        ours = indent_of(lines[start + first])
+        fitted = []
+        for line in replacement_lines:
+            if line.strip() == "":
+                fitted.append("")
+            elif line.startswith(theirs):
+                fitted.append(ours + line[len(theirs):])
+            else:
+                fitted.append(ours + line.lstrip(" \t") if not theirs else line)
+        lines[start:start + size] = fitted
+    return "\n".join(lines)
 
 
 def replace_once(text, old, new, replace_all, rel):
@@ -195,6 +236,9 @@ def replace_once(text, old, new, replace_all, rel):
         stripped = old.strip()
         if stripped and text.count(stripped) == 1:
             return text.replace(stripped, new.strip(), 1), ""
+        loose = loose_replace(text, old, new, replace_all)
+        if loose is not None:
+            return loose, ""
         return None, "old_string was not found in " + rel + ". " + nearest_hint(text, old)
     if count > 1 and not replace_all:
         return None, "old_string appears " + str(count) + " times in " + rel + ". Add more surrounding lines to make it unique, or set replace_all."
@@ -405,6 +449,25 @@ def command_hint(command, output):
     return ""
 
 
+MISSING_MODULE = re.compile(r"No module named '([A-Za-z0-9_]+)|pip install ['\"]?([A-Za-z0-9_.\-\[\]]+)|requires \"([A-Za-z0-9_.\-]+)\" to be installed")
+
+
+def missing_package_advice(log, folder):
+    """A Python service that died for a missing package: say which one and how to install all of them in one go,
+    instead of one crash and one restart per package."""
+    found = MISSING_MODULE.findall(log or "")
+    if not found:
+        return ""
+    names = []
+    for groups in found:
+        name = next((part for part in groups if part), "")
+        if name and name not in names:
+            names.append(name)
+    venv = (folder / ".venv" / "bin" / "pip").exists() or (folder.parent / ".venv" / "bin" / "pip").exists()
+    pip = ".venv/bin/pip" if venv else "pip"
+    return ("A Python package is missing: " + ", ".join(names[:4]) + ". Add it to requirements.txt, then run check_project on the backend folder to find every other missing package at once, install them all with " + pip + " install -r requirements.txt (in the folder with the requirements file) and start the service once.")
+
+
 async def service_tool(run, args):
     action = (args.get("action") or "").strip().lower()
     name = re.sub(r"[^a-zA-Z0-9_-]", "", (args.get("name") or "").strip())[:40]
@@ -428,7 +491,8 @@ async def service_tool(run, args):
         if state.get("healthy"):
             return result("Service " + name + " is running.\nRecent log:\n" + short(state.get("log", ""), 1500))
         reason = "stopped" if not state.get("alive") else "running but port " + str(port) + " does not answer yet"
-        return result("Service " + name + " is " + reason + ". Read the log, fix the cause and start it again.\nLog:\n" + short(state.get("log", ""), 4000), ok=False)
+        advice = missing_package_advice(state.get("log", ""), folder)
+        return result("Service " + name + " is " + reason + ". " + (advice or "Read the log, fix the cause and start it again.") + "\nLog:\n" + short(state.get("log", ""), 4000), ok=False)
     if action == "stop":
         found = await sandbox.service_stop(run.wid, name)
         return result("Stopped " + name + "." if found else "No service named " + name + ".", ok=found)
@@ -471,7 +535,7 @@ async def scaffold_tool(run, args):
         file_path.write_text(text, encoding="utf-8")
         if not hasattr(run, "wrote"):
             run.wrote = {}
-        run.wrote[sandbox.relative(run.wid, file_path)] = len(text)
+        run.wrote[sandbox.relative(run.wid, file_path)] = text.count("\n") + 1
     run.changed = True
     rel = sandbox.relative(run.wid, target)
     report = ["Created " + rel + " from the " + template + " starter (" + str(len(files)) + " files)."]
@@ -1097,6 +1161,23 @@ def install_deckkit(run):
         pass
 
 
+async def check_project(run, args):
+    from app.agent import weblint
+    folder = (args.get("path") or "").strip()
+    try:
+        root = sandbox.resolve(run.wid, folder) if folder else sandbox.host_root(run.wid)
+    except ValueError as problem:
+        return result(str(problem), ok=False)
+    if not root.is_dir():
+        return result("Folder not found: " + (folder or "."), ok=False)
+    goal = args.get("goal") or getattr(run, "request", "")
+    problems = weblint.project_problems(root, goal)
+    rel = sandbox.relative(run.wid, root) or "the workspace"
+    if not problems:
+        return result("No known problems in " + rel + ". This is a static check: still start the app and open it in the preview.", meta={"problems": 0})
+    return result(str(len(problems)) + " problem(s) in " + rel + ":\n- " + "\n- ".join(problems), meta={"problems": len(problems)})
+
+
 async def forkwise_app(run, args):
     from app.agent import appmap
     text, links = appmap.answer(run.user["id"], args.get("what") or "all")
@@ -1307,6 +1388,8 @@ async def execute(run, name, args, call_id):
             return await save_skill(run, args)
         if name == "use_skill":
             return await use_skill(run, args)
+        if name == "check_project":
+            return await check_project(run, args)
         if name == "forkwise_app":
             return await forkwise_app(run, args)
         if name == "exit_plan_mode":

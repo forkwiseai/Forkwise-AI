@@ -43,6 +43,10 @@ def methods():
 
 
 def activate(payment, user):
+    if payment["plan"] == "credits":
+        plans.add_credits(user["id"], float(payment["amount"]), "buy", "Bought $" + str(payment["amount"]) + " of extra usage")
+        db.execute("UPDATE payments SET status = 'paid', paid_at = ? WHERE id = ?", (db.now(), payment["id"]))
+        return
     start = db.now()
     if plans.active_plan(user) == payment["plan"] and (user.get("plan_until") or 0) > start:
         start = user["plan_until"]
@@ -69,6 +73,9 @@ def billing_info(request: Request):
         "limit": plans.daily_limit(user),
         "limits": plans.limit_state(user),
         "payments": rows,
+        "credits": round(plans.credit_balance(user["id"]), 2),
+        "credit_packs": [int(key) for key in plans.CREDIT_PACKS],
+        "use_credits": plans.uses_credits(user),
     }
 
 
@@ -107,9 +114,16 @@ async def card_checkout(user, body, amount):
 
 async def checkout(body: CheckoutBody, request: Request):
     user = current_user(request)
-    if body.plan not in plans.PRICES or body.period not in plans.DAYS:
+    if body.plan == "credits":
+        if body.period not in plans.CREDIT_PACKS:
+            raise HTTPException(status_code=400, detail="Choose a credit pack: " + ", ".join("$" + key for key in plans.CREDIT_PACKS) + ".")
+        if plans.active_plan(user) == "free":
+            raise HTTPException(status_code=400, detail="Extra usage credits are for Pro and Premium. The free plan runs free models with a daily limit; upgrade first.")
+        amount = plans.CREDIT_PACKS[body.period]
+    elif body.plan not in plans.PRICES or body.period not in plans.DAYS:
         raise HTTPException(status_code=400, detail="Unknown plan.")
-    amount = plans.PRICES[body.plan][body.period]
+    else:
+        amount = plans.PRICES[body.plan][body.period]
     method = body.method or ("card" if card_enabled() else "crypto")
     if method == "card":
         if not card_enabled():

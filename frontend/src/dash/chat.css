@@ -88,14 +88,14 @@
 .fw .fw-md .fw-md-img { display: block; max-width: min(100%, 560px); max-height: 420px; width: auto; height: auto; object-fit: contain; border-radius: 12px; border: 1px solid var(--line); }
 
 /* Files the agent shares: a compact card. Pictures are capped so one never fills half the screen. */
-.fw .fw-file-card { display: grid; gap: 8px; width: fit-content; max-width: min(100%, 560px); padding: 8px; border-radius: 14px; background: var(--bg-2); border: 1px solid var(--line-2); animation: tl-in var(--t-open) var(--ease-out-quint) both !important; }
-.fw .fw-file-card.fw-file-other, .fw .fw-file-card.fw-file-pptx, .fw .fw-file-card.fw-file-pdf, .fw .fw-file-card.fw-file-docx { width: min(100%, 520px); }
+.fw .fw-file-card { display: grid; gap: 6px; width: fit-content; min-width: 240px; max-width: min(100%, 440px); padding: 6px; border-radius: 12px; background: var(--bg-2); border: 1px solid var(--line-2); animation: tl-in var(--t-open) var(--ease-out-quint) both !important; }
+.fw .fw-file-card.fw-file-other, .fw .fw-file-card.fw-file-pptx, .fw .fw-file-card.fw-file-pdf, .fw .fw-file-card.fw-file-docx { width: min(100%, 400px); }
 .fw .fw-file-media { display: block; padding: 0; border-radius: 10px; overflow: hidden; cursor: zoom-in; background: var(--bg-0); }
 .fw .fw-file-media img { display: block; max-width: 100%; width: auto; max-height: 340px; object-fit: contain; margin: 0 auto; transition: transform var(--t-open) var(--ease-out-quint) !important; }
 .fw .fw-file-media:hover img { transform: scale(1.015); }
 .fw .fw-file-player { display: block; width: 100%; max-width: 100%; max-height: min(70vh, 520px); border-radius: 10px; background: #000; }
 .fw .fw-file-player-audio { width: 100%; }
-.fw .fw-file-card.fw-file-video, .fw .fw-file-card.fw-file-audio { width: min(100%, 520px); }
+.fw .fw-file-card.fw-file-video, .fw .fw-file-card.fw-file-audio { width: min(100%, 440px); }
 .fw .fw-file-card-row { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 2px 4px; }
 .fw .fw-file-badge { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 9px; background: var(--bg-3); color: var(--tx-2); }
 .fw .fw-file-badge-pptx { background: color-mix(in srgb, #d24726 18%, transparent); color: #f08a68; }
@@ -103,6 +103,12 @@
 .fw .fw-file-badge-docx { background: color-mix(in srgb, #2b6fd6 18%, transparent); color: #78a8f0; }
 .fw .fw-file-card-name { flex: 1; min-width: 0; }
 .fw .fw-file-card-row .fw-btn { flex: none; }
+.fw .fw-file-card-name strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 550; font-size: 13.5px; }
+.fw .fw-file-card-name span { display: block; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fw .fw-file-open { flex: none; height: 30px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line-2); background: transparent; color: var(--tx); font: 500 12.5px var(--font); display: inline-flex; align-items: center; cursor: pointer; text-decoration: none; }
+.fw .fw-file-open:hover { background: var(--hover); }
+.fw .fw-file-dl { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; color: var(--tx-2); text-decoration: none; transition: background var(--t-fast), color var(--t-fast); }
+.fw .fw-file-dl:hover { background: var(--hover); color: var(--tx); }
 
 /* ---------- Scroll to latest ---------- */
 .fw .fw-tobottom { opacity: 0; pointer-events: none; transform: translate(-50%, 8px) scale(0.9); transition: opacity var(--t-fast) ease, transform var(--t-open) var(--ease-out-quint) !important; }
@@ -178,8 +184,7 @@ body.dragging .fw .fw-panel, body.dragging .fw .fw-panel-inner, body.dragging .f
   .fw .tl .fw-tool-target { font-size: 13px; }
   .fw .tl-count { display: none; }
   .fw .fw-msg-actions { opacity: 1; }
-  .fw .fw-file-card-row { flex-wrap: wrap; }
-  .fw .fw-file-card-name { flex-basis: calc(100% - 50px); }
+  .fw .fw-file-card-row { flex-wrap: nowrap; }
   .fw .fw-approval-actions .fw-btn, .fw .fw-plan-actions .fw-btn { flex: 1 1 auto; justify-content: center; }
   /* The workspace becomes a sheet that slides up over the chat */
   .fw .fw-panel { position: fixed; inset: 0; z-index: 70; width: 100% !important; transform: translateY(100%); transition: transform var(--t-panel) var(--ease-out-quint) !important; }
@@ -238,9 +243,10 @@ body.dragging .fw .fw-panel, body.dragging .fw .fw-panel-inner, body.dragging .f
 /* A file card must stay usable on a phone: the name takes a full line and the buttons sit under it, big enough to tap. */
 @media (max-width: 640px) {
   .fw .fw-file-card, .fw .fw-file-card.fw-file-other, .fw .fw-file-card.fw-file-video { width: 100%; max-width: 100%; }
-  .fw .fw-file-card-row { flex-wrap: wrap; row-gap: 8px; }
-  .fw .fw-file-card-name { flex: 1 1 calc(100% - 48px); }
-  .fw .fw-file-card-row .fw-btn { flex: 1 1 calc(50% - 6px); min-height: 44px; justify-content: center; }
+  .fw .fw-file-card-row { flex-wrap: nowrap; }
+  .fw .fw-file-card-name { flex: 1 1 auto; }
+  .fw .fw-file-dl { width: 40px; height: 40px; }
+  .fw .fw-file-open { height: 36px; }
 }
 
 /* Connect card: what the agent asks the user to link, with a button that opens the right place. */

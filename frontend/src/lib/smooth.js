@@ -20,7 +20,7 @@ function wordEnd(text, from) {
   return from + 1 + found + 1
 }
 
-function useReveal(target, startAt) {
+function useReveal(target, startAt, instant) {
   const [, setTick] = useState(0)
   const position = useRef(startAt)
   const goal = useRef(target)
@@ -35,6 +35,13 @@ function useReveal(target, startAt) {
       // The text was replaced (for example a new model took over), so start again from the top.
       position.current = 0
       budget.current = 0
+    }
+    if (instant) {
+      // Catching up on a run that was already going (a reload): no typing animation for old text.
+      position.current = target.length
+      budget.current = 0
+      setTick((value) => value + 1)
+      return
     }
     if (frame.current || position.current >= target.length) return
     last.current = performance.now()
@@ -63,7 +70,7 @@ function useReveal(target, startAt) {
       frame.current = requestAnimationFrame(step)
     }
     frame.current = requestAnimationFrame(step)
-  }, [target])
+  }, [target, instant])
 
   useEffect(() => () => {
     cancelAnimationFrame(frame.current)
@@ -75,8 +82,8 @@ function useReveal(target, startAt) {
 }
 
 // For the live, still-streaming answer.
-export function useSmoothText(target) {
-  const reveal = useReveal(target, 0)
+export function useSmoothText(target, instant) {
+  const reveal = useReveal(target, 0, instant)
   useEffect(() => {
     handoff = { text: target, shown: reveal.position, at: Date.now() }
   })

@@ -8,6 +8,7 @@ import { LogoMark } from "../../components/ui/Logo"
 import Sidebar from "../../dash/Sidebar"
 import Search from "../../dash/Search"
 import Toasts from "../../dash/Toasts"
+import ConnectionBanner from "../../dash/ConnectionBanner"
 import { ConfirmProvider, IconButton, Skeleton } from "../../dash/kit"
 import "../../dash/dash.css"
 import "../../dash/layout.css"
@@ -36,7 +37,7 @@ function SidebarHandle({ width, setWidth }) {
     const startWidth = width
     let latest = width
     function move(e) {
-      latest = Math.max(SB_MIN, Math.min(SB_MAX, startWidth + (e.clientX - startX)))
+      latest = Math.max(SB_MIN, Math.min(SB_MAX, Math.round(window.innerWidth * 0.34), startWidth + (e.clientX - startX)))
       setWidth(latest)
     }
     function up() {
@@ -177,6 +178,7 @@ export default function AppShell() {
       <Search />
       <ShareDialog />
       <Toasts />
+      <ConnectionBanner />
     </ConfirmProvider>
   )
 }

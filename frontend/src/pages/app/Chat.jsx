@@ -16,6 +16,18 @@ import { api, apiUrl } from "../../lib/api"
 const FILE_TOOLS = ["write_file", "edit_file", "multi_edit", "bash", "create_tool", "show_file", "screenshot", "browser", "computer"]
 const INIT_PROMPT = "Look through this project and write a FORKWISE.md file in the project folder: what the project is, the stack, how to install and run it (exact commands and ports), the folder layout, important decisions and conventions. Keep it short and useful for future work."
 
+const PANEL_MIN = 340
+const CHAT_MIN = 460
+
+// The workspace panel never squeezes the conversation below a readable width (the composer's buttons
+// stay on one row), and never goes narrower than its own tabs.
+function panelLimit(wanted) {
+  const shell = document.querySelector(".fw-chat-layout")
+  const left = shell ? Math.max(0, shell.getBoundingClientRect().left) : 0
+  const most = Math.max(PANEL_MIN, window.innerWidth - left - CHAT_MIN)
+  return Math.round(Math.max(PANEL_MIN, Math.min(most, wanted)))
+}
+
 function readWidth() {
   try {
     return Number(localStorage.getItem("fw-panel")) || 560
@@ -48,6 +60,16 @@ export default function Chat() {
   const toolNames = useRef({})
   const widthRef = useRef(width)
   widthRef.current = width
+  useEffect(() => {
+    // A smaller window (or a wider chat list) shrinks the panel instead of crushing the chat.
+    function fit() {
+      const next = panelLimit(widthRef.current)
+      if (next !== widthRef.current) setWidth(next)
+    }
+    fit()
+    window.addEventListener("resize", fit)
+    return () => window.removeEventListener("resize", fit)
+  }, [panel])
 
   const chatHook = useChat(chatId, {
     onEvent(event) {
@@ -229,7 +251,7 @@ export default function Chat() {
     const startX = event.clientX
     const startWidth = width
     function move(e) {
-      const next = Math.max(360, Math.min(window.innerWidth - 420, startWidth + (startX - e.clientX)))
+      const next = panelLimit(startWidth + (startX - e.clientX))
       setWidth(next)
     }
     function up() {

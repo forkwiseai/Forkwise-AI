@@ -2,7 +2,7 @@ import asyncio
 import json
 import re
 import traceback
-from urllib.parse import urljoin
+from urllib.parse import urljoin, unquote
 import httpx
 from fastapi import Request, WebSocket
 from fastapi.responses import Response, StreamingResponse, HTMLResponse, RedirectResponse
@@ -62,12 +62,38 @@ def error_page(title, detail):
     return HTMLResponse(page, status_code=502)
 
 
-def patch_script(prefix):
-    code = "(function(){var P=" + json.dumps(prefix) + ";function f(u){return typeof u==='string'&&u.charAt(0)==='/'&&u.charAt(1)!=='/'&&u.indexOf(P+'/')!==0?P+u:u}"
-    code = code + "var of=window.fetch;if(of){window.fetch=function(i,o){if(typeof i==='string'){i=f(i)}return of.call(this,i,o)}}"
+def patch_script(prefix, spa=False):
+    """Runs first in every proxied page. Root paths in fetch, XHR and EventSource get the preview prefix. For single
+    page apps the prefix is also taken out of the address bar, so client routers (React Router, Vue Router, Next)
+    see "/" and "/cart" instead of "/p/<id>/<port>/" and match their routes; a cookie remembers the preview so a
+    reload of "/cart" comes back here (see remember_redirect)."""
+    code = "(function(){var P=" + json.dumps(prefix) + ";function f(u){return typeof u==='string'&&u.charAt(0)==='/'&&u.charAt(1)!=='/'&&u.indexOf(P+'/')!==0&&u!==P?P+u:u}"
+    code = code + "var of=window.fetch;if(of){window.fetch=function(i,o){if(typeof i==='string'){i=f(i)}else if(i&&i.url&&typeof Request!=='undefined'&&i instanceof Request){var r=new URL(i.url);if(r.origin===location.origin){var n=f(r.pathname);if(n!==r.pathname){i=new Request(n+r.search+r.hash,i)}}}return of.call(this,i,o)}}"
     code = code + "var ox=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){arguments[1]=f(u);return ox.apply(this,arguments)};"
-    code = code + "if(window.EventSource){var oe=window.EventSource;window.EventSource=function(u,c){return new oe(f(u),c)};window.EventSource.prototype=oe.prototype}})();"
+    code = code + "if(window.EventSource){var oe=window.EventSource;window.EventSource=function(u,c){return new oe(f(u),c)};window.EventSource.prototype=oe.prototype}"
+    if spa:
+        code = code + "try{var L=location,p=L.pathname;if(p===P||p.indexOf(P+'/')===0){document.cookie='fw_preview='+encodeURIComponent(P)+';path=/;max-age=43200;samesite=lax'+(L.protocol==='https:'?';secure':'');history.replaceState(history.state,'',(p.slice(P.length)||'/')+L.search+L.hash)}}catch(e){}"
+    code = code + "})();"
     return "<script>" + code + "</script>"
+
+
+SPA_MARK = re.compile(r"<script[^>]+type\s*=\s*[\"']module[\"']|id\s*=\s*[\"'](?:root|app|__next|__nuxt|svelte)[\"']|__NEXT_DATA__|data-reactroot", re.IGNORECASE)
+PREVIEW_COOKIE = re.compile(r"^/p/(w[0-9a-f]{16})/([0-9]{2,5})$")
+
+
+def remember_redirect(request):
+    """A reload of a single page app route ("/cart") after the shim cleaned the address bar reaches Forkwise itself.
+    When the browser carries the preview cookie and no Forkwise route matched, send it back into the preview."""
+    path = request.url.path
+    if path.startswith(("/api/", "/p/", "/ws")) or request.method not in ("GET", "HEAD"):
+        return None
+    found = PREVIEW_COOKIE.match(unquote(request.cookies.get("fw_preview", "")))
+    if not found or not (config.WORKSPACES_DIR / found.group(1)).exists():
+        return None
+    target = "/p/" + found.group(1) + "/" + found.group(2) + path
+    if request.url.query:
+        target = target + "?" + request.url.query
+    return RedirectResponse(target, status_code=307)
 
 
 IMPORT_PATH = re.compile(r"(\b(?:from|import)\s*\(?\s*)([\"'`])/(?!/)(?!p/w[0-9a-f]{16}/[0-9]+/)")
@@ -94,7 +120,7 @@ def rewrite_html(text, prefix):
     text = re.sub(r"(\ssrcset\s*=\s*[\"'])/(?!/)", lambda found: found.group(1) + prefix + "/", text)
     text = CSS_URL.sub(lambda found: "url(" + found.group(1) + prefix + "/", text)
     text = IMPORT_PATH.sub(lambda found: found.group(1) + found.group(2) + prefix + "/", text)
-    script = patch_script(prefix)
+    script = patch_script(prefix, bool(SPA_MARK.search(text)))
     head = re.search(r"<head[^>]*>", text, re.IGNORECASE)
     if head:
         return text[:head.end()] + script + text[head.end():]

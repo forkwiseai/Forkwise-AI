@@ -84,10 +84,49 @@ def limit_state(user, now=None):
             state["blocked"] = name
     if state["day"]["used_pct"] >= 100 and state["week"]["used_pct"] >= 100:
         state["blocked"] = "week"  # the later reset is the one that matters
+    if found["unit"] == "usd":
+        state["credits"] = round(credit_balance(user["id"]), 4)
+        state["credits_on"] = uses_credits(user)
+        if state["blocked"] is not None and state["credits"] > 0 and state["credits_on"]:
+            # The plan is used up but bought credits keep the work going; the meter says so.
+            state["plan_blocked"] = state["blocked"]
+            state["blocked"] = None
+            state["on_credits"] = True
     if user.get("is_admin"):
         state["unlimited"] = True  # admins are never stopped (over_budget, check_limit), so the meter would mislead
         state["blocked"] = None
     return state
+
+
+CREDIT_PACKS = {"5": 5, "10": 10, "25": 25, "50": 50}
+
+
+def credit_balance(user_id):
+    """Dollars of extra usage the user bought and has not used yet."""
+    row = db.one_row("SELECT COALESCE(SUM(micros), 0) AS total FROM credits WHERE user_id = ?", (user_id,))
+    return max(0, int((row or {}).get("total") or 0)) / 1_000_000
+
+
+def add_credits(user_id, dollars, kind, note=""):
+    micros = int(round(dollars * 1_000_000))
+    if micros == 0:
+        return
+    db.insert("credits", {"id": db.new_id("cr_"), "user_id": user_id, "micros": micros, "kind": kind, "note": str(note)[:240], "created_at": db.now()})
+
+
+def uses_credits(user):
+    """Credits keep a paid plan going after its daily or weekly limit, unless the user turned that off."""
+    return db.load_json(user.get("settings"), {}).get("use_credits", True) is not False
+
+
+def charge_overflow(user, cost, plan_left):
+    """After a task: the part of its cost beyond what the plan still allowed is paid from credits."""
+    if plan_left is None or cost <= plan_left:
+        return 0.0
+    take = min(cost - max(0.0, plan_left), credit_balance(user["id"]))
+    if take > 0:
+        add_credits(user["id"], -take, "use", "Extra usage beyond the plan limit")
+    return take
 
 
 def blocked_message(state):
@@ -95,17 +134,31 @@ def blocked_message(state):
         return ""
     reset = state[state["blocked"]]["resets_at"]
     when = _time.strftime("%A %d %B, %H:%M UTC", _time.gmtime(reset))
+    extra = " Buy extra usage credits in Plan and usage to keep going now, or upgrade for a higher limit." if state.get("unit") == "usd" else " Upgrade in Plan and usage for a higher limit."
     if state["blocked"] == "week":
-        return "You reached this week's limit. It resets on " + when + ". Upgrade in Plan and usage for a higher limit."
-    return "You reached today's limit. It resets at " + when + ". Upgrade in Plan and usage for a higher limit."
+        return "You reached this week's limit. It resets on " + when + "." + extra
+    return "You reached today's limit. It resets at " + when + "." + extra
+
+
+def plan_left(user):
+    """Dollars the plan itself still allows now, without credits (None on the token-limited free plan)."""
+    found = caps(user)
+    if found["unit"] != "usd":
+        return None
+    spans = windows()
+    left = []
+    for name in ("day", "week"):
+        if found[name] > 0:
+            left.append(max(0.0, found[name] - db.spent_from(user["id"], day_text(spans[name][0]))))
+    return min(left) if left else None
 
 
 def money_left(user):
-    """Dollars this paid-plan user may still spend now (None on the token-limited free plan)."""
-    state = limit_state(user)
-    if state["unit"] != "usd":
+    """Dollars this paid-plan user may still spend now, credits included (None on the token-limited free plan)."""
+    left = plan_left(user)
+    if left is None:
         return None
-    return min(state["day"]["left"], state["week"]["left"])
+    return left + (credit_balance(user["id"]) if uses_credits(user) else 0.0)
 
 
 def over_budget(user, model=None):

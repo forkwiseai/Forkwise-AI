@@ -62,6 +62,14 @@ CREATE TABLE IF NOT EXISTS user_providers (
     enabled INTEGER NOT NULL DEFAULT 1,
     created_at REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS credits (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    micros INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    note TEXT NOT NULL DEFAULT '',
+    created_at REAL NOT NULL
+);
 CREATE TABLE IF NOT EXISTS two_factor (
     user_id TEXT PRIMARY KEY,
     secret_enc TEXT NOT NULL,
@@ -409,6 +417,15 @@ MYSQL_TABLES = [
     enabled INT NOT NULL DEFAULT 1,
     created_at DOUBLE NOT NULL,
     INDEX user_providers_user (user_id)
+)""",
+"""CREATE TABLE IF NOT EXISTS credits (
+    id VARCHAR(64) PRIMARY KEY,
+    user_id VARCHAR(64) NOT NULL,
+    micros BIGINT NOT NULL,
+    kind VARCHAR(16) NOT NULL,
+    note VARCHAR(255) NOT NULL DEFAULT '',
+    created_at DOUBLE NOT NULL,
+    INDEX credits_user (user_id)
 )""",
 """CREATE TABLE IF NOT EXISTS two_factor (
     user_id VARCHAR(64) PRIMARY KEY,

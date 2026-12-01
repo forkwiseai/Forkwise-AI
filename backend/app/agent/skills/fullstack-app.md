@@ -16,6 +16,7 @@ Write a short plan with todo_write:
 ## 2. Build the skeleton first, end to end
 - Create the folders, install dependencies, add one API route and one page that calls it. Run both and confirm the page shows data from the API. Only then add features.
 - Put configuration in environment variables with a .env.example file. Never hard code secrets.
+- The UI calls the API with relative paths ('/api/...'); the dev server proxies them. One <BrowserRouter> in main.jsx, only <Routes> in App.jsx. Install Python packages into the project's .venv and list them in requirements.txt.
 
 ## 3. Data and API
 - Create the schema with migrations or a single init script that is safe to run twice.
@@ -33,6 +34,7 @@ Write a short plan with todo_write:
 ## 6. Prove it works
 - Write a few tests for the API (happy path, bad input, no permission).
 - Start the servers in the background (bash run_in_background), open the preview, click through the main story yourself with the browser tool, and fix what breaks.
+- Run check_project on the folder and fix everything it lists.
 - Finish with a README: what it is, how to install, how to run, where config lives.
 
 ## 7. Hand over

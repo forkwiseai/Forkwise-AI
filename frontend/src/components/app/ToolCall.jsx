@@ -138,6 +138,7 @@ export function describe(name, args, meta) {
     return { icon: Mail, verb: words[a] || "Gmail", target: args.to || args.query || args.subject || "" }
   }
   if (name === "google_api") return { icon: Globe, verb: "Google", target: args.url || args.path || "" }
+  if (name === "check_project") return { icon: ListChecks, verb: "Checked the project", target: args.path || "" }
   if (name === "forkwise_app") return { icon: Plug, verb: "Checked Forkwise settings", target: args.what || args.topic || "" }
   if (name === "web_search") return { icon: Globe, verb: "Searched the web for", target: args.query }
   if (name === "web_fetch") return { icon: Globe, verb: "Read", target: host(args.url || "") }
@@ -271,9 +272,9 @@ export function FileCard({ wid, meta }) {
           <strong dir="auto">{name}</strong>
           <span className="fw-muted" dir="auto">{meta.caption || [TYPE_LABEL[type], formatSize(meta.size)].filter(Boolean).join(" · ")}</span>
         </div>
-        {PREVIEWABLE.includes(type) && type !== "image" && <button type="button" className="fw-btn fw-btn-secondary fw-btn-sm" onClick={() => setViewing(true)}><Eye size={14} />{type === "pptx" ? "Present" : "Open"}</button>}
-        {meta.kind === "html" && <a className="fw-btn fw-btn-secondary fw-btn-sm" href={url} target="_blank" rel="noreferrer">Open</a>}
-        <a className="fw-btn fw-btn-secondary fw-btn-sm fw-file-download" href={rawUrl(wid, meta.file, true)} download aria-label={"Download " + name}><Download size={14} />Download</a>
+        {PREVIEWABLE.includes(type) && type !== "image" && <button type="button" className="fw-file-open" onClick={() => setViewing(true)}>{type === "pptx" ? "Present" : "Open"}</button>}
+        {meta.kind === "html" && <a className="fw-file-open" href={url} target="_blank" rel="noreferrer">Open</a>}
+        <a className="fw-file-dl" href={rawUrl(wid, meta.file, true)} download aria-label={"Download " + name} title="Download"><Download size={16} /></a>
       </div>
       {viewing && (
         <Suspense fallback={null}>

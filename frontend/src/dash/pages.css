@@ -633,3 +633,12 @@ html[data-theme="light"] .fw .fw-paycoin-net small.is-warn { color: #9a6514; }
 .fw-qr-secret code { font-size: 12px; letter-spacing: 1px; word-break: break-all; user-select: all; color: var(--tx); font-family: var(--mono); }
 .fw-backup-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
 .fw-backup-grid code { padding: 8px 10px; border-radius: 8px; background: var(--bg-3); border: 1px solid var(--line-2); color: var(--tx); font-family: var(--mono); text-align: center; font-size: 14px; letter-spacing: .5px; user-select: all; }
+
+.fw .fw-credits { display: flex; flex-wrap: wrap; gap: 16px 24px; align-items: center; justify-content: space-between; margin: 18px 0 6px; padding: 16px 18px; border-radius: 14px; border: 1px solid var(--line-2); background: var(--bg-2); }
+.fw .fw-credits-main { display: grid; gap: 4px; min-width: 0; flex: 1 1 320px; }
+.fw .fw-credits-balance { font-size: 26px; font-weight: 650; letter-spacing: -0.02em; }
+.fw .fw-credits-main p { margin: 0; color: var(--tx-2); font-size: 13px; line-height: 1.5; }
+.fw .fw-credits-toggle { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--tx-2); margin-top: 6px; cursor: pointer; }
+.fw .fw-credits-packs { display: flex; flex-wrap: wrap; gap: 8px; }
+.fw .fw-credit-packs { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 600px) { .fw .fw-credit-packs { grid-template-columns: repeat(2, minmax(0, 1fr)); } .fw .fw-credits-packs .fw-btn { flex: 1 1 calc(50% - 8px); } }
