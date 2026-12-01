@@ -11,7 +11,7 @@ const LABELS = {
   new: "Connected",
 }
 
-// Connects the user's own Modal account. Videos render there, never on Forkwise's server.
+// Optional: connects the user's own Modal account for faster renders. Without it videos render in the agent's own sandbox.
 export default function ModalConnect({ compact = false, onChange }) {
   const { toast } = useStore()
   const [state, setState] = useState(null)
@@ -83,7 +83,7 @@ export default function ModalConnect({ compact = false, onChange }) {
           <span className={"fw-studio-connect-icon " + status}><Icon size={18} className={status === "deploying" ? "fw-spin" : ""} /></span>
           <div className="fw-grow">
             <strong>Modal · {state.account || "your account"}</strong>
-            <span className="fw-muted fw-small">{LABELS[status] || status}{status === "ready" ? " — videos render in your Modal account" : ""}{status === "error" && state.error ? ": " + state.error : ""}</span>
+            <span className="fw-muted fw-small">{LABELS[status] || status}{status === "ready" ? " — big final renders use your Modal account" : ""}{status === "error" && state.error ? ": " + state.error : ""}</span>
           </div>
           {(status === "outdated" || status === "error" || status === "new") && <button type="button" className="fw-btn fw-btn-primary fw-btn-sm" onClick={redeploy} disabled={busy}><RefreshCw size={14} />{status === "error" ? "Try again" : "Install now"}</button>}
           {!compact && <button type="button" className="fw-btn fw-btn-ghost fw-btn-sm" onClick={disconnect} disabled={busy}><Unplug size={14} />Disconnect</button>}
@@ -99,8 +99,8 @@ export default function ModalConnect({ compact = false, onChange }) {
       <div className="fw-studio-connect-row">
         <span className="fw-studio-connect-icon"><CloudCog size={18} /></span>
         <div className="fw-grow">
-          <strong>Connect your Modal account</strong>
-          <span className="fw-muted fw-small">Videos render on your own Modal account (it includes free monthly credit). Forkwise installs the renderer there for you.</span>
+          <strong>Faster renders with Modal (optional)</strong>
+          <span className="fw-muted fw-small">Videos already render for free inside Forkwise. Connect your own Modal account only if you want long videos to render on many machines at once (it includes free monthly credit).</span>
         </div>
       </div>
       <ol className="fw-studio-steps fw-small">

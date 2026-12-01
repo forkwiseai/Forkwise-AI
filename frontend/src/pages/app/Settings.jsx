@@ -37,7 +37,7 @@ const GROUPS = [
   { title: "Computer", tabs: [
     { key: "computer", label: "Your computer", icon: Laptop, text: "Let the agent work on your machine" },
     { key: "browser", label: "Your browser", icon: Globe, text: "Let the agent use your own Chrome" },
-    { key: "video", label: "Video rendering", icon: Film, text: "Render videos on your Modal account" },
+    { key: "video", label: "Video rendering", icon: Film, text: "Optional faster renders on your Modal account" },
   ] },
   { title: "Workspace", tabs: [
     { key: "usage", label: "Usage", icon: BarChart3, text: "Tokens and tasks per day" },
@@ -735,7 +735,7 @@ function Video() {
   return (
     <>
       <ModalConnect />
-      <p className="fw-help">When you ask for a video, Forkwise renders it on your own Modal account: each scene renders on its own machine at the same time, and the finished video and its source come back to your workspace. Modal bills your account per second; new accounts get free monthly credit.</p>
+      <p className="fw-help">Videos render for free inside Forkwise, with no account and no card. Connecting your own Modal account above is optional: long final renders then run on many machines at once, which is faster. If one place fails, Forkwise tries the other. Modal bills your account per second; new accounts get free monthly credit.</p>
     </>
   )
 }

@@ -261,8 +261,8 @@ export function FileCard({ wid, meta }) {
           <img src={url} alt={meta.caption || name} loading="lazy" />
         </button>
       )}
-      {meta.kind === "video" && <video className="fw-file-video" src={url} controls />}
-      {meta.kind === "audio" && <audio src={url} controls />}
+      {meta.kind === "video" && <video className="fw-file-player" src={url} controls playsInline preload="metadata" />}
+      {meta.kind === "audio" && <audio className="fw-file-player-audio" src={url} controls preload="metadata" />}
       <div className="fw-file-card-row">
         <span className={"fw-file-badge fw-file-badge-" + (type || "other")}><Icon size={16} /></span>
         <div className="fw-file-card-name">

@@ -239,7 +239,7 @@ def cloudflare_credentials():
             return found.group(1), model["api_key"]
     return "", ""
 
-# Video rendering: "cloud" renders on each user's own Modal account (connected in Settings > Studio),
-# "local" renders inside the agent's own sandbox (only for development), "off" disables it.
-VIDEO_RENDER = text("VIDEO_RENDER", "cloud").strip().lower()
+# Video rendering: "auto" (default) renders inside the agent's own sandbox and uses the user's Modal account too when
+# they connected one (Settings > Video rendering); "local" only the sandbox; "cloud" only Modal; "off" disables it.
+VIDEO_RENDER = text("VIDEO_RENDER", "auto").strip().lower()
 MODAL_VIDEO_APP = text("MODAL_VIDEO_APP", "forkwise-video")

@@ -51,6 +51,53 @@ XFADE = {"fade", "fadeblack", "fadewhite", "dissolve", "wipeleft", "wiperight", 
          "coverright", "revealleft", "revealright"}
 
 
+def machine_limits():
+    """CPU cores and memory this process may really use. Inside a container os.cpu_count() reports the whole
+    host, so a 1.5 core / 2 GB sandbox would get 7 browsers and be killed for memory. Read the cgroup limits."""
+    cores = float(os.cpu_count() or 2)
+    try:
+        cores = min(cores, float(len(os.sched_getaffinity(0))))
+    except (AttributeError, OSError):
+        pass
+    memory = None
+    try:
+        quota, period = open("/sys/fs/cgroup/cpu.max").read().split()[:2]
+        if quota != "max":
+            cores = min(cores, int(quota) / int(period))
+    except (OSError, ValueError):
+        try:
+            quota = int(open("/sys/fs/cgroup/cpu/cpu.cfs_quota_us").read())
+            period = int(open("/sys/fs/cgroup/cpu/cpu.cfs_period_us").read())
+            if quota > 0:
+                cores = min(cores, quota / period)
+        except (OSError, ValueError):
+            pass
+    for path in ("/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes"):
+        try:
+            value = open(path).read().strip()
+            if value.isdigit() and int(value) < (1 << 50):
+                memory = int(value)
+                break
+        except OSError:
+            continue
+    if memory is None:
+        try:
+            for line in open("/proc/meminfo"):
+                if line.startswith("MemAvailable:"):
+                    memory = int(line.split()[1]) * 1024
+                    break
+        except (OSError, ValueError):
+            pass
+    return cores, memory
+
+
+def default_workers():
+    """One browser per core and per ~1 GB of memory (a 1080p scene with video needs that), at least 1, at most 8."""
+    cores, memory = machine_limits()
+    by_memory = int(memory / (1.1 * (1 << 30))) if memory else 4
+    return max(1, min(8, int(cores) if cores >= 2 else 1, by_memory))
+
+
 def fail(message):
     print("ERROR: " + message, file=sys.stderr)
     sys.exit(1)
@@ -1260,6 +1307,85 @@ def command_init(args):
     print("Project ready in " + str(folder) + ". Edit project.json and the scene files.")
 
 
+
+# ------------------------------------------------------------------ doctor
+
+def doctor_checks(deep=True):
+    """Everything rendering needs, checked one by one. Returns a list of {name, ok, detail, fix, required}.
+    Nothing here changes the machine: it only looks, so it is safe to run before every render."""
+    import importlib.util
+    import platform
+    import shutil as _shutil
+    checks = []
+
+    def add(name, ok, detail="", fix="", required=True):
+        checks.append({"name": name, "ok": bool(ok), "detail": detail, "fix": fix, "required": required})
+
+    add("python", sys.version_info >= (3, 9), platform.python_version(), "Use Python 3.9 or newer.")
+    for tool in ("ffmpeg", "ffprobe"):
+        found = _shutil.which(tool)
+        add(tool, found, found or "not found", "Install ffmpeg (apt-get install -y ffmpeg).")
+    version = ""
+    try:
+        from importlib.metadata import version as _version
+        version = _version("playwright")
+    except Exception:
+        pass
+    add("playwright (python package)", bool(version), version or "not installed", "pip install playwright==1.49.1")
+    if version and deep:
+        problem = ""
+        started = time.time()
+        try:
+            async def probe():
+                play, browser = await open_browser()
+                try:
+                    page = await browser.new_page(viewport={"width": 320, "height": 240})
+                    await page.set_content("<body style='background:#123'>ok</body>")
+                    shot = await page.screenshot(type="jpeg")
+                    return len(shot)
+                finally:
+                    await browser.close()
+                    await play.stop()
+            size = asyncio.run(probe())
+            add("chromium starts and draws", size > 500, "%d bytes in %.1fs" % (size, time.time() - started), "Run: python3 -m playwright install chromium")
+        except Exception as problem_text:
+            problem = str(problem_text).strip().splitlines()
+            problem = " ".join(problem[:3])[:300] if problem else "failed"
+            fix = "Run: python3 -m playwright install chromium"
+            if "Host system is missing dependencies" in problem or "shared libraries" in problem or ".so" in problem:
+                fix = "Chromium is missing system libraries. As root run: python3 -m playwright install-deps chromium"
+            elif "Executable doesn't exist" in problem:
+                fix = "The browser does not match the installed playwright package. Run: python3 -m playwright install chromium (do not upgrade playwright by hand)."
+            add("chromium starts and draws", False, problem, fix)
+    add("edge-tts (voices)", importlib.util.find_spec("edge_tts") is not None, "installed" if importlib.util.find_spec("edge_tts") else "not installed", "pip install edge-tts", required=False)
+    add("pillow (images)", importlib.util.find_spec("PIL") is not None, "", "pip install pillow", required=False)
+    add("numpy", importlib.util.find_spec("numpy") is not None, "", "pip install numpy", required=False)
+    add("faster-whisper (transcripts)", importlib.util.find_spec("faster_whisper") is not None, "", "pip install faster-whisper (only needed to edit the user's own footage)", required=False)
+    fonts = ""
+    if _shutil.which("fc-list"):
+        fonts = subprocess.run(["fc-list"], stdout=subprocess.PIPE, text=True).stdout
+    add("Persian fonts", ("Vazir" in fonts) or ("Noto Sans Arabic" in fonts) or (HERE / "fonts").exists(), "", "apt-get install -y fonts-vazirmatn fonts-noto-core", required=False)
+    cpus = os.cpu_count() or 1
+    free = _shutil.disk_usage(str(Path.cwd())).free / 1e9
+    add("disk space", free > 2, "%.1f GB free" % free, "A render needs a few GB for frames. Free some space.")
+    add("cpu", True, "%d cores" % cpus, "", required=False)
+    return checks
+
+
+def command_doctor(args):
+    checks = doctor_checks(deep=not args.quick)
+    width = max(len(item["name"]) for item in checks)
+    for item in checks:
+        mark = "ok  " if item["ok"] else ("FAIL" if item["required"] else "warn")
+        print("%s %s  %s" % (mark, item["name"].ljust(width), item["detail"]))
+        if not item["ok"] and item["fix"]:
+            print("      fix: " + item["fix"])
+    broken = [item for item in checks if item["required"] and not item["ok"]]
+    print(json.dumps({"ok": not broken, "problems": [{"name": item["name"], "detail": item["detail"], "fix": item["fix"]} for item in broken],
+                      "warnings": [item["name"] for item in checks if not item["ok"] and not item["required"]]}))
+    sys.exit(0 if not broken else 3)
+
+
 def main():
     parser = argparse.ArgumentParser(description="Forkwise Motion")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -1282,13 +1408,13 @@ def main():
     p.add_argument("-o", "--output", required=True)
     p.add_argument("--draft", action="store_true")
     p.add_argument("--scenes", default="")
-    p.add_argument("--workers", type=int, default=max(1, min(8, (os.cpu_count() or 2) - 1)))
+    p.add_argument("--workers", type=int, default=default_workers())
     p = sub.add_parser("scenes")
     p.add_argument("project")
     p.add_argument("--draft", action="store_true")
     p.add_argument("--scenes", default="")
     p.add_argument("--list", action="store_true")
-    p.add_argument("--workers", type=int, default=max(1, min(8, (os.cpu_count() or 2) - 1)))
+    p.add_argument("--workers", type=int, default=default_workers())
     p = sub.add_parser("transcribe")
     p.add_argument("project")
     p.add_argument("media")
@@ -1310,8 +1436,10 @@ def main():
     p.add_argument("video")
     p.add_argument("-o", "--output", required=True)
     p.add_argument("-n", "--count", default=12)
+    p = sub.add_parser("doctor")
+    p.add_argument("--quick", action="store_true", help="skip starting the browser")
     args = parser.parse_args()
-    {"init": command_init, "voice": command_voice, "still": command_still, "board": command_board, "render": command_render, "check": command_check, "scenes": command_scenes, "transcribe": command_transcribe, "cuts": command_cuts, "proxies": command_proxies, "beats": command_beats}[args.command](args)
+    {"doctor": command_doctor, "init": command_init, "voice": command_voice, "still": command_still, "board": command_board, "render": command_render, "check": command_check, "scenes": command_scenes, "transcribe": command_transcribe, "cuts": command_cuts, "proxies": command_proxies, "beats": command_beats}[args.command](args)
 
 
 if __name__ == "__main__":

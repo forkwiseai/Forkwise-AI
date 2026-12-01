@@ -93,7 +93,9 @@
 .fw .fw-file-media { display: block; padding: 0; border-radius: 10px; overflow: hidden; cursor: zoom-in; background: var(--bg-0); }
 .fw .fw-file-media img { display: block; max-width: 100%; width: auto; max-height: 340px; object-fit: contain; margin: 0 auto; transition: transform var(--t-open) var(--ease-out-quint) !important; }
 .fw .fw-file-media:hover img { transform: scale(1.015); }
-.fw .fw-file-video { display: block; max-width: 100%; max-height: 360px; border-radius: 10px; }
+.fw .fw-file-player { display: block; width: 100%; max-width: 100%; max-height: min(70vh, 520px); border-radius: 10px; background: #000; }
+.fw .fw-file-player-audio { width: 100%; }
+.fw .fw-file-card.fw-file-video, .fw .fw-file-card.fw-file-audio { width: min(100%, 520px); }
 .fw .fw-file-card-row { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 2px 4px; }
 .fw .fw-file-badge { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 9px; background: var(--bg-3); color: var(--tx-2); }
 .fw .fw-file-badge-pptx { background: color-mix(in srgb, #d24726 18%, transparent); color: #f08a68; }
@@ -232,3 +234,11 @@ body.dragging .fw .fw-panel, body.dragging .fw .fw-panel-inner, body.dragging .f
    reserving a whole empty row under every bubble. */
 .fw .fw-turn { gap: 10px; }
 .fw .fw-msg-user .fw-msg-actions { margin-bottom: -10px; }
+
+/* A file card must stay usable on a phone: the name takes a full line and the buttons sit under it, big enough to tap. */
+@media (max-width: 640px) {
+  .fw .fw-file-card, .fw .fw-file-card.fw-file-other, .fw .fw-file-card.fw-file-video { width: 100%; max-width: 100%; }
+  .fw .fw-file-card-row { flex-wrap: wrap; row-gap: 8px; }
+  .fw .fw-file-card-name { flex: 1 1 calc(100% - 48px); }
+  .fw .fw-file-card-row .fw-btn { flex: 1 1 calc(50% - 6px); min-height: 44px; justify-content: center; }
+}

@@ -33,6 +33,9 @@ COPY browser.py /opt/forkwise/browser.py
 COPY deckkit.py /opt/forkwise/deckkit.py
 ENV NODE_PATH=/usr/lib/node_modules
 COPY motion /opt/forkwise/motion
+COPY constraints.txt /opt/forkwise/constraints.txt
+# A different playwright than the bundled browsers breaks every render, so pip may never move it.
+ENV PIP_CONSTRAINT=/opt/forkwise/constraints.txt
 
 WORKDIR /workspace
 CMD ["sleep", "infinity"]
