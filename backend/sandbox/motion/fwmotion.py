@@ -33,6 +33,7 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+ENGINE_FILES = ("clock.js", "fw.js", "character.js", "scenery.js", "fx.js")
 ENGINE = "fwmotion-1"
 SIZES = {"16:9": (1920, 1080), "9:16": (1080, 1920), "1:1": (1080, 1080), "4:5": (1080, 1350), "4k": (3840, 2160)}
 RTL = {"fa", "ar", "he", "ur", "ps", "ku"}
@@ -125,6 +126,23 @@ def stamp(seconds):
 
 # ------------------------------------------------------------------ project
 
+def parse_motion_blur(value):
+    """project.json "motion_blur": true, a number of samples, or {"samples": 4, "shutter": 0.5}. Returns (samples, shutter) or None.
+    Like After Effects: each frame is the average of several moments inside the shutter, so fast motion smears instead of strobing."""
+    if not value:
+        return None
+    samples, shutter = 4, 0.5
+    if isinstance(value, dict):
+        samples, shutter = value.get("samples", samples), value.get("shutter", shutter)
+    elif not isinstance(value, bool):
+        samples = value
+    try:
+        samples, shutter = int(samples), float(shutter)
+    except (TypeError, ValueError):
+        fail('motion_blur must be true, a number of samples, or {"samples": 4, "shutter": 0.5}.')
+    return max(2, min(samples, 16)), max(0.1, min(shutter, 1.0))
+
+
 class Project:
     def __init__(self, folder):
         self.dir = Path(folder).resolve()
@@ -146,6 +164,7 @@ class Project:
         else:
             fail("Unknown size " + str(size) + ". Use 16:9, 9:16, 1:1, 4:5, 4k or width/height.")
         self.fps = int(d.get("fps", 30))
+        self.motion_blur = parse_motion_blur(d.get("motion_blur"))
         self.language = d.get("language", "en")
         self.scenes = d.get("scenes") or []
         if not self.scenes:
@@ -327,7 +346,7 @@ def init_script(project, index, scene_timing, draft):
     base = "html,body{margin:0;padding:0;width:%dpx;height:%dpx;overflow:hidden}body{font-family:%s;-webkit-font-smoothing:antialiased}" % (
         project.width, project.height, "Vazirmatn,Inter,sans-serif" if project.language in RTL else "Inter,Vazirmatn,sans-serif")
     style = "(function(){var s=document.createElement('style');s.textContent=%s;(document.head||document.documentElement).appendChild(s)})();" % json.dumps(font_css() + base)
-    parts = ["window.FW_SCENE=" + json.dumps(data, ensure_ascii=False)] + [(HERE / name).read_text() for name in ("clock.js", "fw.js", "character.js", "scenery.js")]
+    parts = ["window.FW_SCENE=" + json.dumps(data, ensure_ascii=False)] + [(HERE / name).read_text() for name in ENGINE_FILES]
     return ";\n".join(parts) + ";\ndocument.addEventListener('DOMContentLoaded',function(){" + style + "});"
 
 
@@ -404,7 +423,7 @@ class FileServer:
                     return (HERE / "sfx" / path[len("_fw/sfx/"):]).resolve()
                 if path.startswith("_fw/"):
                     name = path[len("_fw/"):]
-                    return (HERE / name) if name in ("fw.js", "character.js", "scenery.js", "clock.js") else (HERE / "lib" / name).resolve()
+                    return (HERE / name) if name in ENGINE_FILES else (HERE / "lib" / name).resolve()
                 if path in proxies:
                     return proxies[path]
                 found = Path(os.path.abspath(root / path))
@@ -517,10 +536,10 @@ def assets_signature(project):
 
 def scene_key(project, index, timing, draft, assets):
     scene = project.scenes[index]
-    engine = "".join((HERE / name).read_text() for name in ("clock.js", "fw.js", "character.js", "scenery.js"))
+    engine = "".join((HERE / name).read_text() for name in ENGINE_FILES)
     parts = [ENGINE, hashlib.sha1(engine.encode()).hexdigest(), (project.dir / scene["file"]).read_text(encoding="utf-8", errors="replace"),
              json.dumps(scene, ensure_ascii=False, sort_keys=True), json.dumps(timing["scenes"][index], ensure_ascii=False, sort_keys=True),
-             str(project.width), str(project.height), str(project.fps), str(bool(draft)), assets, project.language]
+             str(project.width), str(project.height), str(project.fps), str(bool(draft)), assets, project.language, str(project.motion_blur)]
     return hashlib.sha1("\n".join(parts).encode()).hexdigest()[:20]
 
 
@@ -533,19 +552,25 @@ async def render_one(browser, project, index, timing, draft, target, progress, s
     frames = max(1, int(round(duration * fps)))
     width, height = int(project.width * scale) // 2 * 2, int(project.height * scale) // 2 * 2
     temp = target.with_suffix(".part.mp4")
+    blur = None if draft else project.motion_blur
+    samples, shutter = blur if blur else (1, 0)
+    mix = ("tmix=frames=%d,select='eq(mod(n,%d),%d)',setpts=N/(%d*TB)," % (samples, samples, samples - 1, fps)) if samples > 1 else ""
     encoder = subprocess.Popen([
-        "ffmpeg", "-y", "-v", "error", "-f", "image2pipe", "-c:v", "mjpeg", "-framerate", str(fps), "-i", "-",
-        "-vf", "scale=%d:%d:flags=lanczos,format=yuv420p" % (width, height), "-r", str(fps),
+        "ffmpeg", "-y", "-v", "error", "-f", "image2pipe", "-c:v", "mjpeg", "-framerate", str(fps * samples), "-i", "-",
+        "-vf", mix + "scale=%d:%d:flags=lanczos,format=yuv420p" % (width, height), "-r", str(fps),
         "-c:v", "libx264", "-preset", "veryfast" if draft else "medium", "-crf", "26" if draft else "17", "-pix_fmt", "yuv420p", str(temp),
     ], stdin=subprocess.PIPE)
     cdp = await context.new_cdp_session(page)
     quality = 80 if draft else 94
     try:
         for frame in range(frames):
-            await seek(page, frame / fps)
-            if frame == 0:
-                errors.extend(await page.evaluate("window.__fwClock.errors()"))
-            encoder.stdin.write(await grab(page, cdp, quality))
+            for sample in range(samples):
+                # the moments inside the shutter this frame is made of (one moment when motion blur is off)
+                moment = frame + (((sample + 0.5) / samples - 0.5) * shutter if samples > 1 else 0)
+                await seek(page, max(0.0, moment) / fps)
+                if frame == 0 and sample == 0:
+                    errors.extend(await page.evaluate("window.__fwClock.errors()"))
+                encoder.stdin.write(await grab(page, cdp, quality))
             if frame % (fps * 2) == 0:
                 progress(index, frame, frames)
         errors.extend(await page.evaluate("window.__fwClock.errors()"))

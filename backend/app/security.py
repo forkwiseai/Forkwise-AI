@@ -19,6 +19,7 @@ PURPOSES = {
     "email": "change your email address",
     "password": "change your password",
     "sessions": "sign out every device",
+    "login": "finish signing in from a new network",
 }
 
 EVENT_TEXT = {
@@ -36,6 +37,13 @@ EVENT_TEXT = {
     "delete_cancelled": "Account deletion cancelled",
     "plan_changed": "Plan changed",
     "api_key_created": "API key created",
+    "two_factor_on": "Two-step verification turned on",
+    "two_factor_off": "Two-step verification turned off",
+    "backup_codes_new": "New backup codes made",
+    "sign_in_checked": "Signed in after an email check",
+    "sign_in_2fa": "Signed in with two-step verification",
+    "two_factor_failed": "Wrong two-step code entered",
+    "ip_blocked": "Too many wrong attempts, network paused",
 }
 
 

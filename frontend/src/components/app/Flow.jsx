@@ -20,7 +20,7 @@ export const CATEGORY = {
   task: "agent",
 }
 
-const STANDALONE = ["exit_plan_mode", "ask_user", "show_file", "generate_image", "todo_write"]
+const STANDALONE = ["exit_plan_mode", "ask_user", "show_file", "generate_image", "todo_write", "forkwise_app"]
 
 export function categoryOf(name) {
   if (CATEGORY[name]) return CATEGORY[name]

@@ -8,7 +8,7 @@ from fastapi import Request, HTTPException, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from app.routes import avatar
-from app import db, config, mailer, notify, plans, providers, security
+from app import db, config, mailer, notify, plans, providers, security, twofactor
 
 COOKIE = "fw_session"
 SESSION_DAYS = 30
@@ -60,6 +60,7 @@ def public_user(user):
         "avatar": avatar.avatar_url(user),
         "has_google_picture": bool(settings.get("google_picture")),
         "has_password": not settings.get("no_password"),
+        "two_factor": twofactor.enabled(user["id"]),
         "created_at": user.get("created_at") or 0,
     }
 
@@ -238,19 +239,37 @@ def too_many_fails(key):
     return len(recent) >= 10
 
 
+def finish_login(user, request, response, kind="sign_in"):
+    twofactor.record_ok(client_ip(request))
+    restored = cancel_deletion(user, request)
+    start_session(response, user["id"], request, kind)
+    result = {"user": public_user(db.one_row("SELECT * FROM users WHERE id = ?", (user["id"],)))}
+    if restored:
+        result["restored"] = True
+    return result
+
+
+def mask_email(email):
+    name, _, domain = email.partition("@")
+    return (name[:2] + "***@" + domain) if name else email
+
+
 def login(body: LoginBody, request: Request, response: Response):
     email = clean_email(body.email)
-    key = email + "|" + client_ip(request)
+    ip = client_ip(request)
+    twofactor.check_ip(ip)
+    key = email + "|" + ip
     if too_many_fails(key):
         raise HTTPException(status_code=429, detail="Too many attempts. Try again in a few minutes.")
     user = db.one_row("SELECT * FROM users WHERE email = ?", (email,))
-    if too_many_fails("ip|" + client_ip(request)):
+    if too_many_fails("ip|" + ip):
         raise HTTPException(status_code=429, detail="Too many attempts from this network. Try again in a few minutes.")
     if user is None or not check_password(body.password, user["password_hash"]):
         LOGIN_FAILS.setdefault(key, []).append(db.now())
-        LOGIN_FAILS.setdefault("ip|" + client_ip(request), []).append(db.now())
+        LOGIN_FAILS.setdefault("ip|" + ip, []).append(db.now())
+        twofactor.record_fail(ip)
         if user is not None:
-            security.log(user["id"], "sign_in_failed", client_ip(request), request.headers.get("user-agent", ""))
+            security.log(user["id"], "sign_in_failed", ip, request.headers.get("user-agent", ""))
         raise HTTPException(status_code=401, detail="Wrong email or password.")
     if not user["verified"]:
         try:
@@ -258,12 +277,69 @@ def login(body: LoginBody, request: Request, response: Response):
         except HTTPException:
             pass
         raise HTTPException(status_code=403, detail="verify_email")
-    restored = cancel_deletion(user, request)
-    start_session(response, user["id"], request)
-    result = {"user": public_user(db.one_row("SELECT * FROM users WHERE id = ?", (user["id"],)))}
-    if restored:
-        result["restored"] = True
-    return result
+    if twofactor.enabled(user["id"]):
+        return {"two_factor": True, "ticket": twofactor.make_ticket(user["id"], "2fa")}
+    if mailer.ready() and twofactor.suspicious(user["id"], ip):
+        try:
+            security.send_action_code(user, "login", "", ip)
+        except HTTPException as error:
+            if error.status_code != 429:
+                raise
+        return {"verify_login": True, "ticket": twofactor.make_ticket(user["id"], "login"), "sent_to": mask_email(user["email"])}
+    return finish_login(user, request, response)
+
+
+class TicketCode(BaseModel):
+    ticket: str
+    code: str = ""
+
+
+def wrong_step(ip, nonce, user_id, request):
+    twofactor.count_try(nonce)
+    twofactor.record_fail(ip)
+    security.log(user_id, "two_factor_failed", ip, request.headers.get("user-agent", ""))
+
+
+def login_two_factor(body: TicketCode, request: Request, response: Response):
+    ip = client_ip(request)
+    twofactor.check_ip(ip)
+    user_id, nonce = twofactor.read_ticket(body.ticket, "2fa")
+    user = db.one_row("SELECT * FROM users WHERE id = ?", (user_id,))
+    if user is None:
+        raise HTTPException(status_code=400, detail="This sign-in step has expired. Start again.")
+    if not twofactor.check_code(user_id, body.code):
+        wrong_step(ip, nonce, user_id, request)
+        raise HTTPException(status_code=400, detail="That code is not right. Use the newest code from your authenticator app, or a backup code.")
+    twofactor.used_ticket(nonce)
+    security.log(user_id, "sign_in_2fa", ip, request.headers.get("user-agent", ""))
+    return finish_login(user, request, response)
+
+
+def login_email_code(body: TicketCode, request: Request, response: Response):
+    ip = client_ip(request)
+    twofactor.check_ip(ip)
+    user_id, nonce = twofactor.read_ticket(body.ticket, "login")
+    user = db.one_row("SELECT * FROM users WHERE id = ?", (user_id,))
+    if user is None:
+        raise HTTPException(status_code=400, detail="This sign-in step has expired. Start again.")
+    try:
+        security.check_action_code(user, "login", body.code)
+    except HTTPException as error:
+        if error.status_code == 400:
+            wrong_step(ip, nonce, user_id, request)
+        raise
+    twofactor.used_ticket(nonce)
+    security.log(user_id, "sign_in_checked", ip, request.headers.get("user-agent", ""))
+    return finish_login(user, request, response)
+
+
+def login_resend(body: TicketCode, request: Request):
+    user_id, _ = twofactor.read_ticket(body.ticket, "login")
+    user = db.one_row("SELECT * FROM users WHERE id = ?", (user_id,))
+    if user is None:
+        raise HTTPException(status_code=400, detail="This sign-in step has expired. Start again.")
+    security.send_action_code(user, "login", "", client_ip(request))
+    return {"ok": True}
 
 
 def cancel_deletion(user, request=None):
@@ -297,6 +373,7 @@ class ForgotBody(BaseModel):
 class ResetBody(BaseModel):
     token: str
     password: str
+    code: str = ""
 
 
 RESET_SENT = {}
@@ -336,6 +413,14 @@ def reset(body: ResetBody, request: Request, response: Response):
         raise HTTPException(status_code=400, detail="This link has expired. Ask for a new one.")
     if len(body.password) < 8:
         raise HTTPException(status_code=400, detail="The password needs at least 8 characters.")
+    if twofactor.enabled(row["user_id"]):
+        ip = client_ip(request)
+        twofactor.check_ip(ip)
+        if not body.code.strip():
+            raise HTTPException(status_code=403, detail="two_factor")
+        if not twofactor.check_code(row["user_id"], body.code):
+            twofactor.record_fail(ip)
+            raise HTTPException(status_code=400, detail="That two-step code is not right. Use your authenticator app or a backup code.")
     target = db.one_row("SELECT * FROM users WHERE id = ?", (row["user_id"],))
     settings = db.load_json(target.get("settings") if target else "{}", {})
     settings.pop("no_password", None)
@@ -578,6 +663,11 @@ def register_routes(app):
     app.add_api_route("/api/auth/delete", delete_account, methods=["POST"])
     app.add_api_route("/api/auth/register", register, methods=["POST"])
     app.add_api_route("/api/auth/login", login, methods=["POST"])
+    app.add_api_route("/api/auth/login/2fa", login_two_factor, methods=["POST"])
+    app.add_api_route("/api/auth/login/code", login_email_code, methods=["POST"])
+    app.add_api_route("/api/auth/login/resend", login_resend, methods=["POST"])
+    from app.routes import twofa
+    twofa.register_routes(app)
     app.add_api_route("/api/auth/verify", verify, methods=["POST"])
     app.add_api_route("/api/auth/resend", resend, methods=["POST"])
     app.add_api_route("/api/auth/logout", logout, methods=["POST"])

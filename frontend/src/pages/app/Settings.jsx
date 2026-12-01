@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react"
+import QRCode from "qrcode"
 import { Link, Navigate, NavLink, useNavigate, useParams } from "react-router-dom"
 import {
   ArrowLeft, ArrowUpRight, BarChart3, Bot, BookOpen, CalendarClock, Check, CheckCircle2, Chrome, Circle, Download, Film, FolderOpen, Gauge, Globe,
@@ -468,6 +469,98 @@ function PasswordDialog({ open, onClose }) {
   )
 }
 
+function TwoFactorDialog({ open, mode, onClose, onChanged }) {
+  const { user, toast } = useStore()
+  const [setup, setSetup] = useState(null)
+  const [qr, setQr] = useState("")
+  const [code, setCode] = useState("")
+  const [password, setPassword] = useState("")
+  const [codes, setCodes] = useState(null)
+  const [error, setError] = useState("")
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    if (!open) return
+    setSetup(null); setQr(""); setCode(""); setPassword(""); setCodes(null); setError("")
+    if (mode !== "on") return
+    api.post("/api/auth/2fa/setup").then((data) => {
+      setSetup(data)
+      QRCode.toDataURL(data.uri, { margin: 1, width: 192 }).then(setQr).catch(() => {})
+    }).catch((problem) => setError(problem.message))
+  }, [open, mode])
+
+  async function copy(text, done) {
+    try { await navigator.clipboard.writeText(text); toast(done, "ok") } catch { toast("Copy didn't work. Select the text and copy it.", "error") }
+  }
+
+  function download() {
+    const blob = new Blob(["Forkwise backup codes for " + user.email + "\nEach code works once.\n\n" + codes.join("\n") + "\n"], { type: "text/plain" })
+    const link = document.createElement("a")
+    link.href = URL.createObjectURL(blob)
+    link.download = "forkwise-backup-codes.txt"
+    link.click()
+    URL.revokeObjectURL(link.href)
+  }
+
+  async function submit(event) {
+    if (event) event.preventDefault()
+    setBusy(true)
+    setError("")
+    try {
+      if (mode === "on") {
+        const data = await api.post("/api/auth/2fa/enable", { code })
+        setCodes(data.backup_codes)
+        toast("Two-step verification is on", "ok")
+      } else if (mode === "off") {
+        await api.post("/api/auth/2fa/disable", { code, password })
+        toast("Two-step verification is off", "ok")
+        onClose()
+      } else {
+        const data = await api.post("/api/auth/2fa/backup", { code, password })
+        setCodes(data.backup_codes)
+      }
+      onChanged()
+    } catch (problem) {
+      setError(problem.message)
+    }
+    setBusy(false)
+  }
+
+  const title = codes ? "Save your backup codes" : mode === "on" ? "Turn on two-step verification" : mode === "off" ? "Turn off two-step verification" : "Make new backup codes"
+  const needsCode = !codes && (mode !== "on" || setup)
+  return (
+    <Dialog open={open} onClose={onClose} size="sm" title={title}
+      description={codes ? "Each code works once. Keep them somewhere safe. If you lose your phone, a backup code is the only way in." : mode === "on" ? "Scan the code with an authenticator app such as Google Authenticator, 1Password or Authy." : "Enter a code from your authenticator app or one of your backup codes."}
+      footer={codes ? <><Button variant="ghost" onClick={download}>Download</Button><Button variant="primary" onClick={onClose}>I saved them</Button></> : <><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant={mode === "off" ? "danger" : "primary"} loading={busy} disabled={!needsCode || !code.trim() || (mode !== "on" && user.has_password && !password)} onClick={submit}>{mode === "on" ? "Turn on" : mode === "off" ? "Turn off" : "Make codes"}</Button></>}>
+      {codes ? (
+        <div>
+          <div className="fw-backup-grid">{codes.map((item) => <code key={item}>{item}</code>)}</div>
+          <Button size="sm" onClick={() => copy(codes.join("\n"), "Backup codes copied")}>Copy all</Button>
+        </div>
+      ) : (
+        <form className="fw-form" onSubmit={submit}>
+          {mode === "on" && (
+            <div className="fw-qr-box">
+              {qr ? <img src={qr} alt="QR code to add Forkwise to your authenticator app" width={192} height={192} /> : <Skeleton lines={4} />}
+              {setup && <button type="button" className="fw-qr-secret" onClick={() => copy(setup.secret, "Setup key copied")}>Can't scan? Copy the setup key <code>{setup.secret}</code></button>}
+            </div>
+          )}
+          {mode !== "on" && user.has_password && (
+            <Field label="Password"><Input data-autofocus type="password" autoComplete="current-password" value={password} onChange={(e) => { setPassword(e.target.value); setError("") }} /></Field>
+          )}
+          {needsCode && (
+            <Field label={mode === "on" ? "6-digit code from the app" : "Authenticator or backup code"}>
+              <Input data-autofocus={mode === "on" ? true : undefined} inputMode={mode === "on" ? "numeric" : "text"} autoComplete="one-time-code" value={code} onChange={(e) => { setCode(e.target.value); setError("") }} placeholder="123456" />
+            </Field>
+          )}
+          <button type="submit" hidden />
+        </form>
+      )}
+      {error && <p className="fw-field-error" style={{ marginTop: 10 }}>{error}</p>}
+    </Dialog>
+  )
+}
+
 function Security() {
   const { user, toast } = useStore()
   const confirm = useConfirm()
@@ -476,8 +569,17 @@ function Security() {
   const [password, setPassword] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [showAll, setShowAll] = useState(false)
+  const [factor, setFactor] = useState({ enabled: false, backup_left: 0 })
+  const [factorMode, setFactorMode] = useState("")
+  const { loadMe } = useStore()
+
+  function loadFactor() {
+    api.get("/api/auth/2fa").then(setFactor).catch(() => {})
+    loadMe()
+  }
 
   function load() {
+    loadFactor()
     api.get("/api/auth/sessions").then((data) => setSessions(data.sessions)).catch(() => setSessions([]))
     api.get("/api/auth/activity").then((data) => setEvents(data.events)).catch(() => setEvents([]))
   }
@@ -514,7 +616,15 @@ function Security() {
         <Row icon={KeyRound} title="Password" description={user.has_password ? "Signs you in with your email." : "You sign in with Google. Set a password to sign in with email too."}>
           <Button size="sm" onClick={() => setPassword(true)}>{user.has_password ? "Change" : "Set password"}</Button>
         </Row>
-        <Row icon={Mail} title="Email verification" description="We email a code before sensitive changes like a new email or deleting the account.">
+        <Row icon={ShieldCheck} title="Two-step verification" description={factor.enabled ? "On. Signing in with a password also needs a code from your authenticator app. " + factor.backup_left + " backup codes left." : "Add a code from your phone to every password sign-in. Google sign-in is not affected."}>
+          <Switch checked={factor.enabled} label="Two-step verification" onChange={(on) => setFactorMode(on ? "on" : "off")} />
+        </Row>
+        {factor.enabled && (
+          <Row icon={KeyRound} title="Backup codes" description="Single-use codes for when you don't have your phone.">
+            <Button size="sm" onClick={() => setFactorMode("backup")}>New codes</Button>
+          </Row>
+        )}
+        <Row icon={Mail} title="Email verification" description="We email a code before sensitive changes, and when you sign in from a network we have not seen while your account is in use elsewhere.">
           <Badge tone="blue" dot>On</Badge>
         </Row>
       </Group>
@@ -549,6 +659,7 @@ function Security() {
         </Row>
       </Group>
       <PasswordDialog open={password} onClose={() => setPassword(false)} />
+      <TwoFactorDialog open={Boolean(factorMode)} mode={factorMode} onClose={() => { setFactorMode(""); loadFactor() }} onChanged={loadFactor} />
       <DeleteDialog open={deleting} onClose={() => setDeleting(false)} />
     </>
   )

@@ -76,6 +76,7 @@ Audit defensively and only on the user's own code.
     },
     {
         "id": "library-docs",
+        "brand": "upstash",
         "name": "Library docs",
         "publisher": "Upstash",
         "verified": True,
@@ -275,6 +276,7 @@ CATALOG += [
     },
     {
         "id": "cloudflare-docs",
+        "brand": "cloudflare",
         "name": "Cloudflare docs",
         "publisher": "Cloudflare",
         "verified": True,
@@ -288,6 +290,7 @@ CATALOG += [
     },
     {
         "id": "hugging-face",
+        "brand": "huggingface",
         "name": "Hugging Face",
         "publisher": "Hugging Face",
         "verified": True,
@@ -301,7 +304,78 @@ CATALOG += [
         "new": True,
     },
     {
+        "id": "deepwiki",
+        "name": "DeepWiki",
+        "publisher": "Cognition",
+        "verified": True,
+        "category": "Reference docs",
+        "icon": "library",
+        "summary": "Ask questions about any public GitHub repository and read its generated wiki. No key needed.",
+        "description": "Connects the DeepWiki MCP server (free, no account) so Forkwise can read the structure and documentation of public GitHub repositories and answer questions about how they work.",
+        "commands": [],
+        "skills": [
+            skill("understand-a-repo", "Learn how an open-source project works before using it", """
+When the user asks how a public GitHub project works, or before you use one in code, call the DeepWiki tools: read the wiki structure first, then read the sections that matter, then ask a focused question. Quote the repository and section you used.
+"""),
+        ],
+        "connectors": [{"name": "DeepWiki", "url": "https://mcp.deepwiki.com/mcp"}],
+        "new": True,
+    },
+    {
+        "id": "svelte-docs",
+        "brand": "svelte",
+        "name": "Svelte docs",
+        "publisher": "Svelte",
+        "verified": True,
+        "category": "Reference docs",
+        "icon": "book-open",
+        "summary": "Official Svelte and SvelteKit documentation and code fixes. No key needed.",
+        "description": "Connects the official Svelte MCP server so Forkwise reads current Svelte 5 and SvelteKit docs instead of guessing from older versions.",
+        "commands": [],
+        "skills": [],
+        "connectors": [{"name": "Svelte", "url": "https://mcp.svelte.dev/mcp"}],
+        "new": True,
+    },
+    {
+        "id": "sequential-thinking",
+        "name": "Step-by-step thinking",
+        "publisher": "MCP servers",
+        "verified": False,
+        "category": "AI models & agents",
+        "icon": "telescope",
+        "summary": "A scratchpad that helps the agent break hard problems into revisable steps. No key needed.",
+        "description": "Connects the Sequential Thinking MCP server. The agent can write down a plan as numbered thoughts, revise earlier ones and branch, which helps on long debugging and design problems.",
+        "commands": [],
+        "skills": [],
+        "connectors": [{"name": "Sequential thinking", "url": "https://remote.mcpservers.org/sequentialthinking/mcp"}],
+        "new": True,
+    },
+    {
+        "id": "accessibility",
+        "name": "Accessibility check",
+        "publisher": "Forkwise",
+        "verified": True,
+        "category": "Engineering",
+        "icon": "shield-check",
+        "summary": "Check a page against WCAG: contrast, labels, keyboard use and headings. Works offline.",
+        "description": "A skill that makes the agent open your page in a real browser, test it with the keyboard and a screen reader view, measure contrast, and fix what fails. No account or key.",
+        "commands": [{"name": "/a11y", "description": "Check the current page for accessibility problems and fix them"}],
+        "skills": [
+            skill("wcag-pass", "Audit and fix accessibility problems on a page", """
+1. Open the page with the browser tool at desktop and phone width and read the page text.
+2. Check every image has useful alt text (or alt="" when decorative), every input has a label, every button and link has a name, and there is one h1 with headings in order.
+3. Measure text contrast: body text needs 4.5:1, large text 3:1. Fix colours that fail; do not just lighten the background.
+4. Tab through the page: focus must be visible, the order must follow the layout, and nothing may trap focus. Menus and dialogs must close with Escape.
+5. Check the page works zoomed to 200% and with prefers-reduced-motion.
+6. Fix what you found, run the page again and report what changed, with numbers.
+"""),
+        ],
+        "connectors": [],
+        "new": True,
+    },
+    {
         "id": "github",
+        "brand": "github",
         "name": "GitHub",
         "publisher": "Forkwise",
         "verified": True,
@@ -316,6 +390,7 @@ CATALOG += [
     },
     {
         "id": "google",
+        "brand": "google",
         "name": "Google Workspace",
         "publisher": "Forkwise",
         "verified": True,
@@ -353,6 +428,7 @@ def kind_label(item):
 
 def public(item, installed=None):
     data = {key: item[key] for key in ("id", "name", "publisher", "verified", "category", "icon", "summary", "description", "commands")}
+    data["brand"] = item.get("brand") or ""
     data["skills"] = [{"name": entry["name"], "description": entry["description"]} for entry in item.get("skills", [])]
     data["connectors"] = [{"name": entry["name"], "url": entry["url"]} for entry in item.get("connectors", [])]
     data["custom"] = bool(item.get("custom"))

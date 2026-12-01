@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react"
-import { CheckCircle2, Chrome, Circle, Download, Globe, MousePointer2, Search, ShieldCheck, Unplug } from "lucide-react"
+import { CheckCircle2, Chrome, Circle, Copy, Download, Globe, Loader2, MousePointer2, Search, ShieldCheck, Unplug } from "lucide-react"
 import { useStore } from "../../../lib/store"
 import { browserState, linkBrowser, unlinkBrowser } from "../../../lib/ownBrowser"
 
@@ -11,14 +11,50 @@ function turnedOff() {
   }
 }
 
+function downloadedBefore() {
+  try {
+    return localStorage.getItem("fw-ext-downloaded") === "1"
+  } catch (problem) {
+    return false
+  }
+}
+
 export default function Browser() {
   const { toast } = useStore()
   const [state, setState] = useState(null)
   const [busy, setBusy] = useState(false)
   const [manual, setManual] = useState(false)
+  const [downloaded, setDownloaded] = useState(downloadedBefore())
   const linking = useRef(false)
+  const checking = useRef(false)
+
+  function markDownloaded() {
+    setDownloaded(true)
+    setManual(true)
+    try {
+      localStorage.setItem("fw-ext-downloaded", "1")
+    } catch (problem) {
+      // storage blocked
+    }
+  }
+
+  function copyAddress() {
+    const text = "chrome://extensions"
+    if (navigator.clipboard) navigator.clipboard.writeText(text).then(() => toast("Copied. Paste it in a new tab.", "ok")).catch(() => toast("Type chrome://extensions in a new tab.", "info"))
+    else toast("Type chrome://extensions in a new tab.", "info")
+  }
 
   async function refresh() {
+    if (checking.current) return
+    checking.current = true
+    try {
+      await check()
+    } finally {
+      checking.current = false
+    }
+  }
+
+  async function check() {
     const next = await browserState()
     setState(next)
     // Installed but not linked yet (for example right after Add to Chrome): link it now.
@@ -37,11 +73,23 @@ export default function Browser() {
     }
   }
 
+  // While the extension is not found, look every 1.5 seconds, and at once when the user comes back to this tab
+  // from chrome://extensions, so it connects the moment it is added.
+  const installedNow = Boolean(state && state.extension && state.extension.installed)
   useEffect(() => {
     refresh()
-    const timer = setInterval(refresh, 3000)
-    return () => clearInterval(timer)
-  }, [])
+    const timer = setInterval(refresh, installedNow ? 4000 : 1500)
+    function wake() {
+      if (document.visibilityState === "visible") refresh()
+    }
+    document.addEventListener("visibilitychange", wake)
+    window.addEventListener("focus", wake)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener("visibilitychange", wake)
+      window.removeEventListener("focus", wake)
+    }
+  }, [installedNow])
 
   async function connect() {
     try {
@@ -78,8 +126,9 @@ export default function Browser() {
   const connected = Boolean(server && server.connected)
   const storeUrl = (server && server.store_url) || ""
   const isChromium = Boolean(window.chrome) && !/Firefox|FxiOS/.test(navigator.userAgent)
+  const waiting = !installed && downloaded
   const steps = [
-    { done: installed, title: "Add Forkwise for Chrome", text: "One click. Works in Chrome, Edge, Brave and other Chromium browsers." },
+    { done: installed, title: "Add Forkwise for Chrome", text: storeUrl ? "One click. Works in Chrome, Edge, Brave and other Chromium browsers." : "Download it, then load it in chrome://extensions (steps below). Forkwise notices it as soon as it is added." },
     { done: connected, title: "It connects by itself", text: "Because you are signed in here. Nothing to copy or press." },
     { done: connected, title: "Ask in any chat", text: "For example: search flights to Istanbul next week, or open my Gmail and summarize unread emails." },
   ]
@@ -106,7 +155,8 @@ export default function Browser() {
         </div>
         <div className="fw-computer-actions">
           {!installed && storeUrl && <a className="fw-btn fw-btn-primary" href={storeUrl} target="_blank" rel="noreferrer"><Chrome size={15} />Add to Chrome</a>}
-          {!installed && !storeUrl && <button type="button" className="fw-btn fw-btn-primary" onClick={() => setManual(true)}><Download size={15} />Add to Chrome</button>}
+          {!installed && !storeUrl && <a className="fw-btn fw-btn-primary" href="/downloads/forkwise-for-chrome.zip" download onClick={markDownloaded}><Download size={15} />Download for Chrome</a>}
+          {waiting && <span className="fw-muted fw-small fw-waiting"><Loader2 size={14} className="fw-spin" /> Waiting for the extension to be added…</span>}
           {installed && !connected && turnedOff() && <button type="button" className="fw-btn fw-btn-primary" onClick={connect} disabled={busy}><Globe size={15} />Connect again</button>}
           {connected && <button type="button" className="fw-btn fw-btn-ghost" onClick={disconnect} disabled={busy}><Unplug size={15} />Disconnect</button>}
         </div>
@@ -121,15 +171,15 @@ export default function Browser() {
         {!isChromium && <p className="fw-muted fw-small">Open Forkwise in Chrome, Edge or Brave to use this. Other browsers cannot run it.</p>}
       </div>
 
-      {!installed && !storeUrl && manual && (
+      {!installed && !storeUrl && (manual || downloaded) && (
         <div className="fw-settings-card">
-          <h3><Chrome size={16} /> Install it by hand (until it is in the Chrome Web Store)</h3>
+          <h3><Chrome size={16} /> Add it in three steps (until it is in the Chrome Web Store)</h3>
           <ol className="fw-browser-install">
-            <li><a href="/downloads/forkwise-for-chrome.zip" download>Download forkwise-for-chrome.zip</a> and unzip it.</li>
-            <li>Open <code>chrome://extensions</code> and turn on <b>Developer mode</b> (top right).</li>
-            <li>Press <b>Load unpacked</b> and choose the forkwise-for-chrome folder.</li>
-            <li>Come back here. It connects by itself in a few seconds.</li>
+            <li className={downloaded ? "fw-done" : ""}>Download <a href="/downloads/forkwise-for-chrome.zip" download onClick={markDownloaded}>forkwise-for-chrome.zip</a> and unzip it. {downloaded && <b>Done</b>}</li>
+            <li>Open <code>chrome://extensions</code> <button type="button" className="fw-btn fw-btn-ghost fw-btn-sm" onClick={copyAddress}><Copy size={13} />Copy address</button> and turn on <b>Developer mode</b> (top right).</li>
+            <li>Press <b>Load unpacked</b> and choose the unzipped <b>forkwise-for-chrome</b> folder. Then come back to this tab: it connects by itself.</li>
           </ol>
+          {waiting && <p className="fw-muted fw-small fw-waiting"><Loader2 size={14} className="fw-spin" /> Checking every second. Nothing to press here.</p>}
         </div>
       )}
 

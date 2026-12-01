@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react"
-import { useNavigate } from "react-router-dom"
+import { useNavigate, useSearchParams } from "react-router-dom"
 import { BadgeCheck, BarChart3, BookOpen, Blocks, Bot, Check, Cloud, Github, Mail, ClipboardList, FileText, FlaskConical, GitPullRequest, Library, Palette, Plug, Presentation, Search, ShieldCheck, Sparkles, Telescope, Terminal, Upload } from "lucide-react"
 import { api } from "../../lib/api"
+import { BRANDS } from "../../lib/brands"
 import { useStore } from "../../lib/store"
 import { loadSkills } from "../../components/app/Composer"
 import { Button, Dialog, Empty, Input, Skeleton, Switch, Textarea, cx, useConfirm } from "../../dash/kit"
@@ -28,6 +29,14 @@ const EXAMPLE = `{
 }`
 
 function PluginIcon({ plugin, size = 18 }) {
+  const brand = plugin.brand && BRANDS[plugin.brand]
+  if (brand) {
+    return (
+      <span className="fw-plug-icon fw-plug-brand" title={brand.title}>
+        <svg viewBox="0 0 24 24" width={size + 4} height={size + 4} role="img" aria-label={brand.title} fill={brand.color}><path d={brand.path} /></svg>
+      </span>
+    )
+  }
   const Icon = ICONS[plugin.icon] || Blocks
   return <span className="fw-plug-icon"><Icon size={size} /></span>
 }
@@ -126,6 +135,7 @@ export default function Plugins() {
   const { toast } = useStore()
   const confirm = useConfirm()
   const navigate = useNavigate()
+  const [params] = useSearchParams()
   const [items, setItems] = useState(null)
   const [meta, setMeta] = useState({ categories: [], featured: [], workflows: [] })
   const [category, setCategory] = useState("")
@@ -138,6 +148,11 @@ export default function Plugins() {
     api.get("/api/plugins").then((data) => {
       setItems(data.plugins)
       setMeta({ categories: data.categories || [], featured: data.featured || [], workflows: data.workflows || [] })
+      const wanted = params.get("open")
+      if (wanted) {
+        const found = data.plugins.find((item) => item.id === wanted)
+        if (found) setOpen(found)
+      }
     }).catch((problem) => {
       setItems([])
       toast(problem.message, "error")

@@ -62,6 +62,22 @@ CREATE TABLE IF NOT EXISTS user_providers (
     enabled INTEGER NOT NULL DEFAULT 1,
     created_at REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS two_factor (
+    user_id TEXT PRIMARY KEY,
+    secret_enc TEXT NOT NULL,
+    enabled INTEGER NOT NULL DEFAULT 0,
+    backup TEXT NOT NULL DEFAULT '[]',
+    last_step INTEGER NOT NULL DEFAULT 0,
+    created_at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS ip_guard (
+    ip TEXT PRIMARY KEY,
+    fails INTEGER NOT NULL DEFAULT 0,
+    strikes INTEGER NOT NULL DEFAULT 0,
+    first_fail REAL NOT NULL DEFAULT 0,
+    blocked_until REAL NOT NULL DEFAULT 0,
+    updated_at REAL NOT NULL DEFAULT 0
+);
 CREATE TABLE IF NOT EXISTS action_codes (
     id TEXT PRIMARY KEY,
     user_id TEXT NOT NULL,
@@ -393,6 +409,22 @@ MYSQL_TABLES = [
     enabled INT NOT NULL DEFAULT 1,
     created_at DOUBLE NOT NULL,
     INDEX user_providers_user (user_id)
+)""",
+"""CREATE TABLE IF NOT EXISTS two_factor (
+    user_id VARCHAR(64) PRIMARY KEY,
+    secret_enc TEXT NOT NULL,
+    enabled INT NOT NULL DEFAULT 0,
+    backup TEXT NOT NULL,
+    last_step BIGINT NOT NULL DEFAULT 0,
+    created_at DOUBLE NOT NULL
+)""",
+"""CREATE TABLE IF NOT EXISTS ip_guard (
+    ip VARCHAR(64) PRIMARY KEY,
+    fails INT NOT NULL DEFAULT 0,
+    strikes INT NOT NULL DEFAULT 0,
+    first_fail DOUBLE NOT NULL DEFAULT 0,
+    blocked_until DOUBLE NOT NULL DEFAULT 0,
+    updated_at DOUBLE NOT NULL DEFAULT 0
 )""",
 """CREATE TABLE IF NOT EXISTS action_codes (
     id VARCHAR(64) PRIMARY KEY,

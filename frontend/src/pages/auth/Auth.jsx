@@ -131,7 +131,18 @@ export function Login() {
   const [password, setPassword] = useState("")
   const [error, setError] = useState("")
   const [busy, setBusy] = useState(false)
+  const [second, setSecond] = useState(null)
+  const [code, setCode] = useState("")
+  const [info, setInfo] = useState("")
+  const [wait, setWait] = useCooldown()
   if (user) return <Navigate to={params.get("next") || "/app"} replace />
+
+  async function finish(data) {
+    signIn(data.user)
+    await loadMe()
+    if (data.restored) toast("Welcome back. Your account is no longer scheduled for deletion.", "ok")
+    navigate(params.get("next") || "/app")
+  }
 
   async function submit(event) {
     event.preventDefault()
@@ -139,10 +150,14 @@ export function Login() {
     setError("")
     try {
       const data = await api.post("/api/auth/login", { email, password })
-      signIn(data.user)
-      await loadMe()
-      if (data.restored) toast("Welcome back. Your account is no longer scheduled for deletion.", "ok")
-      navigate(params.get("next") || "/app")
+      if (data.two_factor || data.verify_login) {
+        setSecond({ kind: data.two_factor ? "app" : "mail", ticket: data.ticket, sent: data.sent_to || "" })
+        setCode("")
+        setWait(30)
+        setBusy(false)
+        return
+      }
+      await finish(data)
     } catch (problem) {
       if (problem.raw === "verify_email") {
         navigate("/verify?email=" + encodeURIComponent(email.trim().toLowerCase()) + "&sent=1")
@@ -151,6 +166,62 @@ export function Login() {
       setError(problem.message)
       setBusy(false)
     }
+  }
+
+  async function confirm(text) {
+    if (busy || !second) return
+    setBusy(true)
+    setError("")
+    try {
+      const path = second.kind === "app" ? "/api/auth/login/2fa" : "/api/auth/login/code"
+      await finish(await api.post(path, { ticket: second.ticket, code: text }))
+    } catch (problem) {
+      setError(problem.message)
+      setCode("")
+      setBusy(false)
+    }
+  }
+
+  async function resendMail() {
+    setError("")
+    setInfo("")
+    try {
+      await api.post("/api/auth/login/resend", { ticket: second.ticket })
+      setInfo("A new code is on its way.")
+      setWait(30)
+      setCode("")
+    } catch (problem) {
+      setError(problem.message)
+    }
+  }
+
+  if (second) {
+    const app = second.kind === "app"
+    return (
+      <Shell>
+        <form className="fw-auth-form" onSubmit={(event) => { event.preventDefault(); if (code.trim()) confirm(code.trim()) }}>
+          <span className="fw-auth-badge">{app ? <ShieldCheck size={20} /> : <MailCheck size={20} />}</span>
+          <div className="fw-auth-head">
+            <h1>{app ? "Two-step verification" : "Confirm it's you"}</h1>
+            <p>{app ? "Open your authenticator app and enter the 6-digit code for Forkwise." : "This sign-in is from a network we have not seen before. We sent a 6-digit code to " + second.sent + "."}</p>
+          </div>
+          {app ? (
+            <Field label="Code" htmlFor="tfcode">
+              <Input id="tfcode" value={code} onChange={(e) => { setCode(e.target.value); setError("") }} inputMode="text" autoComplete="one-time-code" placeholder="123456" autoFocus />
+            </Field>
+          ) : (
+            <CodeInput autoFocus value={code} onChange={(value) => { setCode(value); setError("") }} onComplete={confirm} invalid={Boolean(error)} />
+          )}
+          <Alert tone="ok">{!error && info}</Alert>
+          <Alert>{error}</Alert>
+          <Button type="submit" variant="primary" size="lg" loading={busy} disabled={!code.trim()} className="fw-auth-submit">{busy ? "Checking" : "Continue"}</Button>
+          <div className="fw-auth-row">
+            {app ? <span className="fw-auth-fine">Lost your phone? Enter one of your backup codes instead.</span> : <button type="button" className="fw-auth-link" onClick={resendMail} disabled={wait > 0}>{wait > 0 ? "Resend code in " + wait + "s" : "Resend code"}</button>}
+            <button type="button" className="fw-auth-link" onClick={() => { setSecond(null); setCode(""); setError(""); setPassword("") }}>Back</button>
+          </div>
+        </form>
+      </Shell>
+    )
   }
 
   return (
@@ -380,6 +451,8 @@ export function Reset() {
   const [again, setAgain] = useState("")
   const [error, setError] = useState("")
   const [busy, setBusy] = useState(false)
+  const [needCode, setNeedCode] = useState(false)
+  const [code, setCode] = useState("")
 
   async function submit(event) {
     event.preventDefault()
@@ -390,12 +463,17 @@ export function Reset() {
     setBusy(true)
     setError("")
     try {
-      const data = await api.post("/api/auth/reset", { token, password })
+      const data = await api.post("/api/auth/reset", { token, password, code })
       signIn(data.user)
       await loadMe()
       navigate("/app")
     } catch (problem) {
-      setError(problem.message)
+      if (problem.raw === "two_factor") {
+        setNeedCode(true)
+        setError("")
+      } else {
+        setError(problem.message)
+      }
       setBusy(false)
     }
   }
@@ -417,8 +495,13 @@ export function Reset() {
           <label className="fw-field-label" htmlFor="again">Repeat password</label>
           <PasswordInput id="again" value={again} onChange={(e) => { setAgain(e.target.value); setError("") }} autoComplete="new-password" invalid={Boolean(again) && again !== password} />
         </div>
+        {needCode && (
+          <Field label="Two-step code" htmlFor="resetcode" hint="This account uses two-step verification. Enter the code from your authenticator app, or a backup code.">
+            <Input id="resetcode" value={code} onChange={(e) => { setCode(e.target.value); setError("") }} autoComplete="one-time-code" placeholder="123456" autoFocus />
+          </Field>
+        )}
         <Alert>{error}</Alert>
-        <Button type="submit" variant="primary" size="lg" loading={busy} disabled={password.length < 8 || !again} className="fw-auth-submit">Save and sign in</Button>
+        <Button type="submit" variant="primary" size="lg" loading={busy} disabled={password.length < 8 || !again || (needCode && !code.trim())} className="fw-auth-submit">Save and sign in</Button>
       </form>
     </Shell>
   )

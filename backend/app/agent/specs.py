@@ -1,4 +1,4 @@
-READ_ONLY = ["read_file", "list_dir", "glob", "grep", "web_search", "web_fetch", "todo_write", "job_output", "monitor", "advisor", "ask_user", "use_skill", "memory", "screenshot", "exit_plan_mode"]
+READ_ONLY = ["read_file", "list_dir", "glob", "grep", "web_search", "web_fetch", "todo_write", "job_output", "monitor", "advisor", "ask_user", "use_skill", "forkwise_app", "memory", "screenshot", "exit_plan_mode"]
 BROWSER_READ_ONLY = ["screenshot", "read", "tabs", "wait"]
 COMPUTER_READ_ONLY = ["screenshot", "info", "windows", "wait"]
 
@@ -195,6 +195,9 @@ BUILTIN = [
         "description": string("When to use this skill."),
         "instructions": string("Markdown instructions."),
     }, ["name", "description", "instructions"]),
+    fn("forkwise_app", "Look up how Forkwise itself works: where each setting is, and which accounts the user has connected right now (GitHub, Google, Hugging Face, Modal, Chrome extension, desktop app, own API keys). Use it BEFORE you tell the user where to click or when something is missing (a Gmail or GitHub tool you do not have, a Hugging Face model you cannot reach, a browser or computer you cannot control). It shows the user a Connect button. Never guess menu names.", {
+        "what": string("A topic: all, github, google, gmail, huggingface, modal, browser, computer, providers, plugins, security, automations, video, billing."),
+    }),
     fn("use_skill", "Load the full instructions of a saved skill.", {
         "name": string("Skill name."),
     }, ["name"]),

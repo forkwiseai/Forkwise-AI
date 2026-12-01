@@ -613,3 +613,23 @@ html[data-theme="light"] .fw .fw-paycoin-net small.is-warn { color: #9a6514; }
 .fw .fw-payinv-done p { font-size: 13px; color: var(--tx-3); }
 .fw .fw-netrow:focus-visible { outline: 2px solid var(--tx); outline-offset: 2px; }
 .fw .fw-netrow:focus:not(:focus-visible), .fw .fw-coinseg-item:focus:not(:focus-visible) { outline: none; }
+
+/* Extension install: a live "waiting" line and a ticked first step. */
+.fw .fw-browser-install li.fw-done { color: var(--tx-2); }
+.fw .fw-waiting { display: inline-flex; align-items: center; gap: 8px; }
+.fw .fw-browser-install .fw-btn { margin-inline-start: 6px; vertical-align: middle; }
+
+/* Connection cards on a phone: icon and title on one row, the status under it, steps with fixed-size marks. */
+.fw .fw-step-mark { flex: none; display: grid; place-items: center; width: 20px; height: 20px; margin-top: 1px; }
+@media (max-width: 640px) {
+  .fw .fw-computer-hero-top { grid-template-columns: auto 1fr; align-items: start; }
+  .fw .fw-computer-hero-top > .fw-status-pill { grid-column: 1 / -1; justify-self: start; }
+  .fw .fw-computer-actions .fw-btn { flex: 1 1 100%; min-height: 44px; justify-content: center; }
+}
+
+.fw-qr-box { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-bottom: 14px; }
+.fw-qr-box img { border-radius: 12px; border: 1px solid var(--line-2); background: #fff; padding: 6px; }
+.fw-qr-secret { background: none; border: 0; color: var(--tx-2); font-size: 12px; text-align: center; cursor: pointer; display: flex; flex-direction: column; gap: 4px; align-items: center; max-width: 100%; }
+.fw-qr-secret code { font-size: 12px; letter-spacing: 1px; word-break: break-all; user-select: all; color: var(--tx); font-family: var(--mono); }
+.fw-backup-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
+.fw-backup-grid code { padding: 8px 10px; border-radius: 8px; background: var(--bg-3); border: 1px solid var(--line-2); color: var(--tx); font-family: var(--mono); text-align: center; font-size: 14px; letter-spacing: .5px; user-select: all; }

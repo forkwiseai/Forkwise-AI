@@ -3,8 +3,9 @@ import {
   BookOpen, Bot, Brain, Camera, Check, ChevronRight, Download, FilePen, FilePlus, FileText, FolderTree, Globe,
   ListChecks, Loader2, MessageCircleQuestion, MonitorPlay, Plug, Search, ShieldQuestion, Sparkles, Square,
   TerminalSquare, Wrench, X, ExternalLink, FileSearch, Laptop, MousePointerClick, Github, Mail, Clipboard, ImageIcon,
-  Keyboard, AppWindow, Move, Clock, Eye, Presentation, Activity, Lightbulb
+  Keyboard, AppWindow, Move, Clock, Eye, Presentation, Activity, Lightbulb, Film, Music
 } from "lucide-react"
+import { useNavigate } from "react-router-dom"
 import ForkMark, { markMode } from "./ForkMark"
 import WaveText from "./WaveText"
 import Markdown from "./Markdown"
@@ -137,6 +138,7 @@ export function describe(name, args, meta) {
     return { icon: Mail, verb: words[a] || "Gmail", target: args.to || args.query || args.subject || "" }
   }
   if (name === "google_api") return { icon: Globe, verb: "Google", target: args.url || args.path || "" }
+  if (name === "forkwise_app") return { icon: Plug, verb: "Checked Forkwise settings", target: args.what || args.topic || "" }
   if (name === "web_search") return { icon: Globe, verb: "Searched the web for", target: args.query }
   if (name === "web_fetch") return { icon: Globe, verb: "Read", target: host(args.url || "") }
   if (name === "todo_write") return { icon: ListChecks, verb: "Updated the plan", target: "" }
@@ -246,7 +248,7 @@ function typeOf(meta) {
 }
 
 const TYPE_LABEL = { pptx: "PowerPoint", pdf: "PDF", docx: "Word document", image: "Picture" }
-const TYPE_ICON = { pptx: Presentation, pdf: FileText, docx: FileText }
+const TYPE_ICON = { pptx: Presentation, pdf: FileText, docx: FileText, video: Film, audio: Music }
 
 export function FileCard({ wid, meta }) {
   const [viewing, setViewing] = useState(false)
@@ -271,7 +273,7 @@ export function FileCard({ wid, meta }) {
         </div>
         {PREVIEWABLE.includes(type) && type !== "image" && <button type="button" className="fw-btn fw-btn-secondary fw-btn-sm" onClick={() => setViewing(true)}><Eye size={14} />{type === "pptx" ? "Present" : "Open"}</button>}
         {meta.kind === "html" && <a className="fw-btn fw-btn-secondary fw-btn-sm" href={url} target="_blank" rel="noreferrer">Open</a>}
-        <a className="fw-btn fw-btn-ghost fw-btn-sm" href={rawUrl(wid, meta.file, true)} aria-label={"Download " + name}><Download size={14} />Download</a>
+        <a className="fw-btn fw-btn-secondary fw-btn-sm fw-file-download" href={rawUrl(wid, meta.file, true)} download aria-label={"Download " + name}><Download size={14} />Download</a>
       </div>
       {viewing && (
         <Suspense fallback={null}>
@@ -361,6 +363,27 @@ export function PlanCard({ plan, active, onApprove, onRevise }) {
   )
 }
 
+export function ConnectCard({ links }) {
+  const navigate = useNavigate()
+  if (!links || !links.length) return null
+  return (
+    <div className="fw-connect-card">
+      {links.map((item) => (
+        <div key={item.path + item.label} className={"fw-connect-row" + (item.connected ? " fw-ok" : "")}>
+          <span className="fw-connect-dot" />
+          <div className="fw-connect-text">
+            <strong>{item.label}</strong>
+            <span>{item.connected ? "Connected" : item.note || "Not connected"}</span>
+          </div>
+          <button type="button" className={"fw-btn fw-btn-sm " + (item.connected ? "fw-btn-ghost" : "fw-btn-primary")} onClick={() => navigate(item.path)}>
+            {item.connected ? "Manage" : "Connect"}
+          </button>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 export default function ToolCall({ call, result, live, waiting, subs, wid, respond, onPreview, planActive, onApprovePlan, onRevisePlan }) {
   const name = call.function.name
   const args = parseArgs(call.function.arguments)
@@ -382,6 +405,9 @@ export default function ToolCall({ call, result, live, waiting, subs, wid, respo
         <Question waiting={waiting} respond={respond} answer={meta.answer} />
       </div>
     )
+  }
+  if (name === "forkwise_app" && result && meta.connect && meta.connect.length) {
+    return <ConnectCard links={meta.connect} />
   }
   if ((name === "show_file" || name === "generate_image" || name === "video") && result && meta.file) {
     return <FileCard wid={wid} meta={meta} />

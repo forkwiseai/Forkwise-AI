@@ -85,6 +85,43 @@ async def duckduckgo(query):
     return results
 
 
+async def duckduckgo_lite(query):
+    """The plain-HTML lite page keeps answering when the main HTML page shows a robot check."""
+    response = await get("https://lite.duckduckgo.com/lite/", data={"q": query})
+    results = []
+    if response.status_code != 200:
+        return results
+    page = response.text
+    links = re.findall(r"<a[^>]*rel=\"nofollow\"[^>]*href=\"([^\"]+)\"[^>]*class=['\"]result-link['\"][^>]*>(.*?)</a>", page, re.S)
+    if not links:
+        links = re.findall(r"<a[^>]*class=['\"]result-link['\"][^>]*href=\"([^\"]+)\"[^>]*>(.*?)</a>", page, re.S)
+    snippets = re.findall(r"class=['\"]result-snippet['\"][^>]*>(.*?)</td>", page, re.S)
+    for position, (link, title) in enumerate(links):
+        url = html.unescape(link)
+        if "uddg=" in url:
+            url = unquote(url.split("uddg=")[1].split("&")[0])
+        if url.startswith("//"):
+            url = "https:" + url
+        if url.startswith("http"):
+            results.append({"title": clean(title), "url": url, "snippet": clean(snippets[position]) if position < len(snippets) else ""})
+    return results
+
+
+async def mojeek(query):
+    """An independent index with plain HTML results and no robot wall; answers Persian queries too."""
+    response = await get("https://www.mojeek.com/search", params={"q": query})
+    results = []
+    if response.status_code != 200:
+        return results
+    for block in re.findall(r"<li[^>]*>(.*?)</li>", response.text, re.S):
+        found = re.search(r"<a[^>]*class=\"title\"[^>]*href=\"([^\"]+)\"[^>]*>(.*?)</a>", block, re.S) or re.search(r"<a[^>]*href=\"(https?://[^\"]+)\"[^>]*class=\"title\"[^>]*>(.*?)</a>", block, re.S)
+        if not found:
+            continue
+        snippet = re.search(r"<p[^>]*class=\"s\"[^>]*>(.*?)</p>", block, re.S)
+        results.append({"title": clean(found.group(2)), "url": html.unescape(found.group(1)), "snippet": clean(snippet.group(1)) if snippet else ""})
+    return results
+
+
 def bing_target(url):
     """Bing sometimes wraps result links as bing.com/ck/a?...&u=a1<base64url>; returns the real address."""
     import base64
@@ -121,15 +158,24 @@ async def bing(query):
 
 
 async def wikipedia(query):
-    """Encyclopedia hits in the query's language: few, but almost never off-topic."""
+    """Encyclopedia hits in the query's language: few, but almost never off-topic. A whole question finds nothing
+    there, so it searches with the key words, then with the longest one."""
     lang = "fa" if is_persian(query) else "en"
-    response = await get("https://" + lang + ".wikipedia.org/w/api.php", params={"action": "query", "list": "search", "srsearch": query, "format": "json", "srlimit": 5, "utf8": 1})
+    words = terms(query)
+    tries = [query]
+    if words:
+        tries.append(" ".join(words[:6]))
+        tries.append(max(words, key=len))
     results = []
-    if response.status_code != 200:
-        return results
-    for item in ((response.json().get("query") or {}).get("search") or []):
-        title = item.get("title", "")
-        results.append({"title": title, "url": "https://" + lang + ".wikipedia.org/wiki/" + quote_plus(title.replace(" ", "_")).replace("%2F", "/"), "snippet": clean(item.get("snippet"))})
+    for text in dict.fromkeys(tries):
+        response = await get("https://" + lang + ".wikipedia.org/w/api.php", params={"action": "query", "list": "search", "srsearch": text, "format": "json", "srlimit": 5, "utf8": 1})
+        if response.status_code != 200:
+            continue
+        for item in ((response.json().get("query") or {}).get("search") or []):
+            title = item.get("title", "")
+            results.append({"title": title, "url": "https://" + lang + ".wikipedia.org/wiki/" + quote_plus(title.replace(" ", "_")).replace("%2F", "/"), "snippet": clean(item.get("snippet"))})
+        if results:
+            break
     return results
 
 
@@ -217,6 +263,15 @@ def fuse(query, lists):
     return ranked
 
 
+FILLER = {"لطفا", "لطفاً", "بگو", "بگید", "بگوید", "چقدر", "چنده", "چند", "کجاست", "میشه", "میخوام", "می‌خوام", "please", "tell", "me", "can", "you", "give", "find", "search"}
+
+
+def simplify(query):
+    """A long question often finds nothing; the key words alone usually do."""
+    words = [word for word in terms(query) if word not in FILLER]
+    return " ".join(words[:5]) if words else ""
+
+
 async def search(query):
     import asyncio
     engines = []
@@ -224,21 +279,33 @@ async def search(query):
         engines.append(searxng)
     if config.SEARCH_API_KEY:
         engines.append(brave)
-    engines.extend([duckduckgo, bing, wikipedia])
+    engines.extend([duckduckgo, duckduckgo_lite, bing, mojeek, wikipedia])
     problems = []
 
-    async def run(engine):
+    async def run(engine, text):
         try:
-            return await asyncio.wait_for(engine(query), timeout=12)
+            found = await asyncio.wait_for(engine(text), timeout=12)
+            if not found:
+                problems.append(engine.__name__ + ": no results")
+            return found
         except Exception as problem:
             problems.append(engine.__name__ + ": " + (str(problem)[:80] or type(problem).__name__))
             return []
 
-    lists = await asyncio.gather(*(run(engine) for engine in engines))
-    results = fuse(query, lists)
+    results = []
+    attempts = [query]
+    short = simplify(query)
+    if short and short != normalize(query).strip():
+        attempts.append(short)
+    for text in attempts:
+        lists = await asyncio.gather(*(run(engine, text) for engine in engines))
+        results = fuse(text, lists)
+        if results:
+            break
     if results:
         return results[:10]
-    raise RuntimeError("Search failed (" + ("; ".join(problems) or "no engine found anything") + ")")
+    advice = " Try again with 2 to 5 key words, or in English; or open a site you already know with web_fetch (for example a news or price site) instead of searching."
+    raise RuntimeError("Search failed (" + ("; ".join(problems[:6]) or "no engine found anything") + ")." + advice)
 
 
 def public_host(host):

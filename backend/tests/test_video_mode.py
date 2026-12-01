@@ -152,3 +152,32 @@ def test_doctor_reports_json_and_exit_code(tmp_path):
     report = video.parse_report(done.stdout)
     assert report is not None and "ok" in report
     assert done.returncode == (0 if report["ok"] else 3)
+
+
+def load_motion():
+    spec = importlib.util.spec_from_file_location("fwmotion_test", Path(__file__).resolve().parents[1] / "sandbox" / "motion" / "fwmotion.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_motion_blur_setting_is_parsed_and_limited():
+    motion = load_motion()
+    assert motion.parse_motion_blur(None) is None and motion.parse_motion_blur(False) is None
+    assert motion.parse_motion_blur(True) == (4, 0.5)
+    assert motion.parse_motion_blur(8) == (8, 0.5)
+    assert motion.parse_motion_blur({"samples": 99, "shutter": 5}) == (16, 1.0)
+    assert motion.parse_motion_blur({"samples": 1, "shutter": 0}) == (2, 0.1)
+
+
+def test_effects_file_ships_with_the_engine_and_is_valid_javascript(tmp_path):
+    import shutil
+    import subprocess
+    motion = load_motion()
+    assert "fx.js" in motion.ENGINE_FILES
+    folder = Path(__file__).resolve().parents[1] / "sandbox" / "motion"
+    for name in ("shape", "trim", "fx", "adjust", "mask", "vignette"):
+        assert "FW." + name + " =" in (folder / "fx.js").read_text()
+    if shutil.which("node"):
+        result = subprocess.run(["node", "--check", str(folder / "fx.js")], capture_output=True, text=True)
+        assert result.returncode == 0, result.stderr

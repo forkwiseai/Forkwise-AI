@@ -1097,6 +1097,12 @@ def install_deckkit(run):
         pass
 
 
+async def forkwise_app(run, args):
+    from app.agent import appmap
+    text, links = appmap.answer(run.user["id"], args.get("what") or "all")
+    return result(text, meta={"connect": links})
+
+
 async def use_skill(run, args):
     name = (args.get("name") or "").strip()
     row = db.one_row("SELECT * FROM skills WHERE user_id = ? AND name = ?", (run.user["id"], name))
@@ -1301,6 +1307,8 @@ async def execute(run, name, args, call_id):
             return await save_skill(run, args)
         if name == "use_skill":
             return await use_skill(run, args)
+        if name == "forkwise_app":
+            return await forkwise_app(run, args)
         if name == "exit_plan_mode":
             return await exit_plan_mode(run, args)
         if name == "task":

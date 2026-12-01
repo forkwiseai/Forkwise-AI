@@ -144,6 +144,8 @@ function ChatRow({ chat, active, onNavigate }) {
   const [editing, setEditing] = useState(false)
   const [title, setTitle] = useState(chat.title)
   const more = useRef(null)
+  const spot = useRef(null)
+  const [atPointer, setAtPointer] = useState(false)
   const actions = useChatActions(chat)
   const Icon = KIND_ICON[chat.kind] || MessageSquare
 
@@ -152,6 +154,17 @@ function ChatRow({ chat, active, onNavigate }) {
   function save() {
     setEditing(false)
     actions.rename(title)
+  }
+
+  // Right-click (or a long press on a phone) opens the same menu at the pointer.
+  function openHere(event) {
+    event.preventDefault()
+    const x = event.clientX
+    const y = event.clientY
+    spot.current = { getBoundingClientRect: () => ({ left: x, right: x, top: y, bottom: y, width: 0, height: 0 }), contains: () => false }
+    setAtPointer(true)
+    setView("main")
+    setMenu(true)
   }
 
   if (editing) {
@@ -164,15 +177,15 @@ function ChatRow({ chat, active, onNavigate }) {
   }
 
   return (
-    <div className={cx("fw-sb-chat", active && "is-active", menu && "is-menu")}>
+    <div className={cx("fw-sb-chat", active && "is-active", menu && "is-menu")} onContextMenu={openHere}>
       <Link to={"/app/c/" + chat.id} onClick={onNavigate} title={chat.title} onDoubleClick={(e) => { e.preventDefault(); setEditing(true) }}>
         {chat.running ? <span className="fw-live-dot" aria-label="Working" /> : <Icon size={14} className="fw-sb-chat-icon" />}
         <span className="fw-sb-chat-title" dir="auto">{chat.title}</span>
       </Link>
-      <button ref={more} type="button" className="fw-sb-chat-more" aria-label="Chat options" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(!menu)}>
+      <button ref={more} type="button" className="fw-sb-chat-more" aria-label="Chat options" aria-haspopup="menu" aria-expanded={menu} onClick={() => { setAtPointer(false); setMenu(!menu) }}>
         <MoreHorizontal size={15} />
       </button>
-      <Popover open={menu} onClose={() => { setMenu(false); setView("main") }} anchorRef={more} align="start" width={220}>
+      <Popover open={menu} onClose={() => { setMenu(false); setView("main") }} anchorRef={atPointer && spot.current ? spot : more} align="start" width={220}>
         {view === "main" ? (
           <>
             <MenuItem icon={chat.pinned ? PinOff : Pin} onClick={() => { setMenu(false); actions.pin() }}>{chat.pinned ? "Unpin" : "Pin to top"}</MenuItem>

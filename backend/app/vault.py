@@ -30,6 +30,15 @@ def load_key():
     return KEY["value"]
 
 
+def signing_key():
+    """Stable bytes for signing short-lived tokens, derived from the same secret as the vault."""
+    load_key()
+    wanted = config.text("SECRET_KEY")
+    if wanted:
+        return hashlib.sha256(("fw-sign:" + wanted).encode("utf-8")).digest()
+    return hashlib.sha256(b"fw-sign:" + (config.DATA_DIR / "secret.key").read_bytes().strip()).digest()
+
+
 def seal(text):
     if text is None or text == "":
         return ""
