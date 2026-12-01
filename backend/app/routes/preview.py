@@ -2,8 +2,9 @@ import asyncio
 import json
 import re
 import traceback
+from urllib.parse import urljoin
 import httpx
-from fastapi import Request
+from fastapi import Request, WebSocket
 from fastapi.responses import Response, StreamingResponse, HTMLResponse, RedirectResponse
 from app import config
 from app.agent import sandbox
@@ -69,9 +70,30 @@ def patch_script(prefix):
     return "<script>" + code + "</script>"
 
 
+IMPORT_PATH = re.compile(r"(\b(?:from|import)\s*\(?\s*)([\"'`])/(?!/)(?!p/w[0-9a-f]{16}/[0-9]+/)")
+ASSET_ROOTS = "_next|_nuxt|assets|static|build|chunks|@vite|@id|@fs|@react-refresh|node_modules|src|__vite_ping|_app|_astro|js|css|img|images|fonts|media"
+ASSET_LITERAL = re.compile(r"([\"'`])/((?:" + ASSET_ROOTS + r")(?:/|\b))")
+FILE_LITERAL = re.compile(r"([\"'`])/(?!/)(?!p/w[0-9a-f]{16}/[0-9]+/)([^\"'`\\\s]*\.(?:png|jpe?g|gif|svg|webp|avif|ico|woff2?|ttf|otf|mp4|webm|mp3|wav|ogg|json|css|mjs|js|wasm|glb|gltf|pdf)(?:\?[^\"'`\\\s]*)?)\1")
+CSS_URL = re.compile(r"url\((\\?['\"]?)/(?!/)(?!p/w[0-9a-f]{16}/[0-9]+/)")
+
+
+def rewrite_js(text, prefix):
+    """Module scripts and bundles name files by absolute path ("/node_modules/x.js", "/_next/..."). Under /p/<id>/<port> those would hit the Forkwise site itself and give a blank page, so they get the same prefix the HTML does. The Vite client also learns its base so hot reload uses the proxied socket."""
+    text = IMPORT_PATH.sub(lambda found: found.group(1) + found.group(2) + prefix + "/", text)
+    text = ASSET_LITERAL.sub(lambda found: found.group(1) + prefix + "/" + found.group(2), text)
+    text = FILE_LITERAL.sub(lambda found: found.group(1) + prefix + "/" + found.group(2) + found.group(1), text)
+    text = CSS_URL.sub(lambda found: "url(" + found.group(1) + prefix + "/", text)
+    text = text.replace('const base$1 = "/" || "/";', 'const base$1 = ' + json.dumps(prefix + "/") + ' || "/";')
+    text = text.replace('const base = "/" || "/";', 'const base = ' + json.dumps(prefix + "/") + ' || "/";')
+    text = text.replace('${"/"}`;', '${' + json.dumps(prefix + "/") + '}`;')
+    return text
+
+
 def rewrite_html(text, prefix):
-    text = re.sub(r"(\s(?:src|href|action|poster|data-src|data-href)\s*=\s*[\"'])/(?!/)", lambda found: found.group(1) + prefix + "/", text)
-    text = re.sub(r"url\((['\"]?)/(?!/)", lambda found: "url(" + found.group(1) + prefix + "/", text)
+    text = re.sub(r"(\s(?:src|href|action|poster|data-src|data-href|data-url)\s*=\s*[\"'])/(?!/)", lambda found: found.group(1) + prefix + "/", text)
+    text = re.sub(r"(\ssrcset\s*=\s*[\"'])/(?!/)", lambda found: found.group(1) + prefix + "/", text)
+    text = CSS_URL.sub(lambda found: "url(" + found.group(1) + prefix + "/", text)
+    text = IMPORT_PATH.sub(lambda found: found.group(1) + found.group(2) + prefix + "/", text)
     script = patch_script(prefix)
     head = re.search(r"<head[^>]*>", text, re.IGNORECASE)
     if head:
@@ -80,7 +102,8 @@ def rewrite_html(text, prefix):
 
 
 def rewrite_css(text, prefix):
-    return re.sub(r"url\((['\"]?)/(?!/)", lambda found: "url(" + found.group(1) + prefix + "/", text)
+    text = CSS_URL.sub(lambda found: "url(" + found.group(1) + prefix + "/", text)
+    return re.sub(r"(@import\s+)([\"'])/(?!/)", lambda found: found.group(1) + found.group(2) + prefix + "/", text)
 
 
 async def forward(request, wid, port, path, prefix=""):
@@ -122,13 +145,23 @@ async def forward_inner(request, wid, port, path, prefix):
         if key.lower() not in DROP_BACK:
             back[key] = response.headers[key]
     back["cache-control"] = "no-store"
+    if prefix != "":
+        for key in list(back.keys()):
+            if key.lower() == "location" and back[key].startswith("/") and not back[key].startswith("//") and not back[key].startswith(prefix + "/"):
+                back[key] = prefix + back[key]
     kind = response.headers.get("content-type", "").lower()
-    if prefix != "" and request.method == "GET" and response.status_code == 200 and (kind.startswith("text/html") or kind.startswith("text/css")):
+    is_js = "javascript" in kind or "ecmascript" in kind
+    if prefix != "" and request.method == "GET" and response.status_code == 200 and (kind.startswith("text/html") or kind.startswith("text/css") or is_js):
         raw = await response.aread()
         await response.aclose()
-        if len(raw) < 3000000:
+        if len(raw) < 8000000:
             text = raw.decode("utf-8", "replace")
-            text = rewrite_html(text, prefix) if kind.startswith("text/html") else rewrite_css(text, prefix)
+            if kind.startswith("text/html"):
+                text = rewrite_html(text, prefix)
+            elif is_js:
+                text = rewrite_js(text, prefix)
+            else:
+                text = rewrite_css(text, prefix)
             return Response(text.encode("utf-8"), status_code=200, headers=back)
         return Response(raw, status_code=200, headers=back)
 
@@ -140,6 +173,80 @@ async def forward_inner(request, wid, port, path, prefix):
             await response.aclose()
 
     return StreamingResponse(body_stream(), status_code=response.status_code, headers=back)
+
+
+REF_PAGE = re.compile(r"""(?:\s(?:src|href)\s*=\s*|\bfrom\s*|\bimport\s*\(?\s*|@import\s+|url\()\s*(?:["']([^"'\s)>]+)["']|([^"'\s)>]+))""", re.IGNORECASE)
+REF_MODULE = re.compile(r"""(?:\bfrom\s*|\bimport\s*\(?\s*)["']([^"']+)["']""")
+REF_SHAPE = re.compile(r"^[A-Za-z0-9@._~%+=&?/:-]+$")
+
+
+def local_refs(text, base, module=False):
+    found = []
+    pattern = REF_MODULE if module else REF_PAGE
+    for match in pattern.finditer(text):
+        ref = (match.group(1) or (match.group(2) if match.lastindex and match.lastindex > 1 else "") or "").strip()
+        if ref == "" or ref.startswith(("#", "data:", "mailto:", "tel:", "javascript:", "blob:", "http:", "https:", "//")):
+            continue
+        if not REF_SHAPE.match(ref) or ref.endswith("*") or "." not in ref.split("?")[0].rsplit("/", 1)[-1] and not ref.startswith("/@"):
+            continue
+        if ref.startswith("/"):
+            found.append(ref)
+        elif ref.startswith("."):
+            found.append(urljoin(base, ref))
+    return found
+
+
+async def audit(wid, port, path="/", site=None):
+    """Loads the preview the way a visitor's browser does, through the real proxy (so path rewriting and redirects
+    are exercised), and returns what fails: files that answer 4xx/5xx, absolute paths the proxy missed, and
+    redirects that leave the preview. The agent's own check talks to localhost and never sees these."""
+    if site is None:
+        from app.main import app as site
+    prefix = "" if config.PREVIEW_HOST else "/p/" + wid + "/" + str(port)
+    base = "http://p-" + wid + "-" + str(port) + "." + config.PREVIEW_HOST if config.PREVIEW_HOST else "http://forkwise.local"
+    problems = []
+    seen = {}
+    transport = httpx.ASGITransport(app=site)
+    async with httpx.AsyncClient(transport=transport, base_url=base, timeout=60) as visitor:
+        queue = [prefix + (path if path.startswith("/") else "/" + path)]
+        while queue and len(seen) < 60:
+            target = queue.pop(0)
+            if target in seen:
+                continue
+            seen[target] = 0
+            try:
+                reply = await visitor.get(target)
+            except Exception as error:
+                problems.append(target + " could not be loaded (" + type(error).__name__ + ")")
+                continue
+            seen[target] = reply.status_code
+            if 300 <= reply.status_code < 400:
+                where = reply.headers.get("location", "")
+                if where.startswith("/") and prefix and not where.startswith(prefix + "/"):
+                    problems.append(target + " redirects to " + where + ", which is outside the preview")
+                elif where.startswith("/") or where.startswith(base):
+                    queue.append(where.replace(base, ""))
+                continue
+            if reply.status_code >= 400:
+                problems.append(target.replace(prefix, "", 1) + " answers HTTP " + str(reply.status_code))
+                continue
+            kind = reply.headers.get("content-type", "").lower()
+            if not (kind.startswith("text/html") or kind.startswith("text/css") or "javascript" in kind):
+                continue
+            text = reply.text
+            if prefix:
+                for leak in IMPORT_PATH.finditer(text):
+                    problems.append(target.replace(prefix, "", 1) + " still imports an absolute path the preview cannot serve")
+                    break
+            for ref in local_refs(text, "http://x" + target, module="javascript" in kind):
+                ref = ref.replace("http://x", "")
+                if prefix and not ref.startswith(prefix + "/"):
+                    if len(problems) < 20:
+                        problems.append(target.replace(prefix, "", 1) + " points at " + ref.split("?")[0] + " which is outside the preview")
+                    continue
+                if ref not in seen and ref not in queue:
+                    queue.append(ref)
+    return problems[:12]
 
 
 async def by_path(wid: str, port: int, path: str, request: Request):
@@ -162,6 +269,71 @@ def match_host(host):
     return found.group(1), int(found.group(2))
 
 
+async def pipe_socket(websocket, wid, port, path):
+    """Hot reload and live features use a WebSocket to the dev server. Carry it to the app inside the sandbox."""
+    from websockets.asyncio.client import connect
+    from websockets.exceptions import ConnectionClosed
+    if not (config.WORKSPACES_DIR / wid).exists():
+        await websocket.close(code=4404)
+        return
+    sandbox.touch(wid)
+    address = await sandbox.box_address(wid)
+    if address == "":
+        await websocket.close(code=1013)
+        return
+    wanted = [item.strip() for item in (websocket.headers.get("sec-websocket-protocol") or "").split(",") if item.strip()]
+    url = "ws://" + address + ":" + str(port) + "/" + path
+    if websocket.url.query:
+        url = url + "?" + websocket.url.query
+    try:
+        async with connect(url, subprotocols=wanted or None, additional_headers={"Origin": "http://localhost:" + str(port), "Host": "localhost:" + str(port)}, open_timeout=8, max_size=None) as upstream:
+            await websocket.accept(subprotocol=upstream.subprotocol)
+
+            async def up():
+                while True:
+                    message = await websocket.receive()
+                    if message["type"] == "websocket.disconnect":
+                        break
+                    if message.get("text") is not None:
+                        await upstream.send(message["text"])
+                    elif message.get("bytes") is not None:
+                        await upstream.send(message["bytes"])
+
+            async def down():
+                async for message in upstream:
+                    if isinstance(message, bytes):
+                        await websocket.send_bytes(message)
+                    else:
+                        await websocket.send_text(message)
+
+            tasks = [asyncio.create_task(up()), asyncio.create_task(down())]
+            await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+            for task in tasks:
+                task.cancel()
+    except (OSError, ConnectionClosed, asyncio.TimeoutError, Exception):
+        try:
+            await websocket.close(code=1011)
+        except Exception:
+            pass
+
+
+async def socket_by_path(websocket: WebSocket, wid: str, port: int, path: str):
+    await pipe_socket(websocket, wid, port, path)
+
+
+async def socket_by_host(websocket: WebSocket, path: str):
+    found = match_host(websocket.headers.get("host"))
+    if not found:
+        await websocket.close(code=4404)
+        return
+    await pipe_socket(websocket, found[0], found[1], path)
+
+
 def register_routes(app):
     app.add_api_route("/p/{wid}/{port}/{path:path}", by_path, methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD"])
     app.add_api_route("/p/{wid}/{port}", by_path_root, methods=["GET"])
+    app.add_api_websocket_route("/p/{wid}/{port}/{path:path}", socket_by_path)
+
+
+def register_late(app):
+    app.add_api_websocket_route("/{path:path}", socket_by_host)

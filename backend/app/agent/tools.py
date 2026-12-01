@@ -163,6 +163,30 @@ async def write_file(run, args):
     return result(word + rel + " (" + str(content.count("\n") + 1) + " lines).", meta={"path": rel, "diff": diff, "added": added, "removed": removed, "created": not existed})
 
 
+def nearest_hint(text, old):
+    """When an edit does not match, show the closest real lines with numbers, so the next try copies them exactly."""
+    import difflib
+    lines = text.splitlines()
+    wanted = [line.strip() for line in old.splitlines() if line.strip()]
+    if not wanted or not lines:
+        return "Read the file again and copy the text exactly, including spaces."
+    first = wanted[0]
+    best, score = -1, 0.0
+    for index, line in enumerate(lines):
+        value = difflib.SequenceMatcher(None, first, line.strip()).ratio() if abs(len(line.strip()) - len(first)) < 80 else 0.0
+        if value > score:
+            best, score = index, value
+    if best < 0 or score < 0.6:
+        return "Nothing close to it is in the file. Read the file (read_file) and copy the lines you want to change exactly."
+    start = max(0, best - 1)
+    end = min(len(lines), best + max(len(wanted), 1) + 2)
+    block = "\n".join(str(number + 1) + ": " + lines[number] for number in range(start, end))
+    flat_old = " ".join(wanted)
+    flat_new = " ".join(line.strip() for line in lines[best:best + len(wanted)])
+    same = "The words match but spaces, tabs or line breaks differ. " if flat_old == flat_new else ""
+    return same + "The closest text in the file is (line number: text):\n" + block + "\nCopy from these lines exactly, without the line numbers."
+
+
 def replace_once(text, old, new, replace_all, rel):
     if old == "":
         return None, "old_string is empty. Use write_file to create a file."
@@ -171,7 +195,7 @@ def replace_once(text, old, new, replace_all, rel):
         stripped = old.strip()
         if stripped and text.count(stripped) == 1:
             return text.replace(stripped, new.strip(), 1), ""
-        return None, "old_string was not found in " + rel + ". Read the file again and copy the text exactly, including spaces."
+        return None, "old_string was not found in " + rel + ". " + nearest_hint(text, old)
     if count > 1 and not replace_all:
         return None, "old_string appears " + str(count) + " times in " + rel + ". Add more surrounding lines to make it unique, or set replace_all."
     if replace_all:
@@ -596,7 +620,15 @@ async def preview(run, args):
     run.emit("preview", {"url": url, "port": port})
     if status == 0:
         return result("Preview registered at " + url + " but nothing answers on port " + str(port) + " yet (" + problem + "). Check the server job output.", ok=False, meta={"url": url, "port": port})
-    return result("The user now sees the app in the Preview panel: " + url + " (HTTP " + str(status) + ").", meta={"url": url, "port": port})
+    broken = []
+    try:
+        from app.routes import preview as preview_proxy
+        broken = await preview_proxy.audit(run.wid, port, path)
+    except Exception:
+        broken = []
+    if broken:
+        return result("The app answers on port " + str(port) + " (HTTP " + str(status) + "), but loaded through the preview address " + url + " these things fail, so the user may see a blank or unstyled page:\n- " + "\n- ".join(broken) + "\nThe preview is served under a sub path. Fix the cause (for Vite set base: './' and prefer 'npm run build' plus a static server over the dev server; use relative URLs), then call preview again. Test on this preview address, not only on localhost.", ok=False, meta={"url": url, "port": port})
+    return result("The user now sees the app in the Preview panel: " + url + " (HTTP " + str(status) + "). Loaded through that address: every file answers.", meta={"url": url, "port": port})
 
 
 async def screenshot(run, args):
