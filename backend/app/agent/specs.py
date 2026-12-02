@@ -94,6 +94,7 @@ BUILTIN = [
         "template": string("react | api | fullstack | static"),
         "folder": string("New folder inside the project, for example shop."),
         "title": string("Product name shown in the starter."),
+        "language": string("Site language: en, fa, ar or he. fa, ar and he give a right-to-left starter (lang, dir=rtl, matching font, locale helpers). Default: the language the user wrote in."),
         "start": boolean("Start the servers after installing (default true)."),
     }, ["template", "folder"]),
     fn("preview", "Show a web app that is running on your computer to the user in the live Preview panel. Start the server first with bash run_in_background, listening on 0.0.0.0. Returns the public preview link.", {

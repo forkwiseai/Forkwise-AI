@@ -4,7 +4,9 @@ Every check here comes from a failed run: a shop whose page stayed white because
 created a router, API calls hard-coded to http://localhost:8000 that cannot work in a preview, a library imported
 as a default export it does not have, `'${url}'` written with quotes instead of backticks, folders created and
 left empty, a FastAPI backend that crashed three times for packages missing from requirements.txt, files the review
-called "583 lines" when they were 583 bytes, and a "complete" shop with no sign-in, privacy or terms page.
+called "583 lines" when they were 583 bytes, a "complete" shop with no sign-in, privacy or terms page, and a Persian
+shop whose index.css lost its `@import "tailwindcss"` line in the first rewrite, so not one utility class applied for
+three hundred steps while the agent chased contrast problems.
 
 Two entry points:
 - file_problems(path, text): fast checks on one file, run right after the agent edits it;
@@ -68,6 +70,54 @@ PAGE_NEEDS = {
         ("not found (404)", ["404", "notfound", "not-found", "*"]),
     ],
 }
+
+
+TW_IMPORT = re.compile(r"""@import\s+(?:url\()?\s*["']tailwindcss(?:/[^"']*)?["']""")
+TW_V3_DIRECTIVE = re.compile(r"^\s*@tailwind\s+(base|components|utilities)\b", re.M)
+TW_CONFIG_DIRECTIVE = re.compile(r"^\s*@config\s+", re.M)
+CSS_ENTRY_NAMES = ("index.css", "globals.css", "global.css", "main.css", "app.css", "styles.css", "style.css", "tailwind.css")
+UTILITY_HINT = re.compile(r"""class(?:Name)?\s*=\s*[{"'`][^"'`}]*\b(?:flex|grid|px-\d|py-\d|p-\d|m[xy]?-\d|gap-\d|text-(?:xs|sm|lg|xl|\dxl)|rounded(?:-\w+)?|bg-[a-z]+-\d{2,3}|w-full|max-w-\w+)\b""")
+
+
+def tailwind_major(package_text):
+    """Major version of tailwindcss a package.json asks for, or 0 when it has none."""
+    found = re.search(r'"tailwindcss"\s*:\s*"[^\d"]*(\d+)', package_text or "")
+    return int(found.group(1)) if found else 0
+
+
+def css_problems(rel, text, package_text):
+    """A stylesheet that should load Tailwind but does not. One missing line here leaves every className
+    in the app without effect, the page looks like raw HTML, and nothing else reports an error."""
+    name = rel.lower().rsplit("/", 1)[-1]
+    if text is None or not rel.lower().endswith(".css") or name not in CSS_ENTRY_NAMES:
+        return []
+    major = tailwind_major(package_text)
+    if major >= 4:
+        if TW_V3_DIRECTIVE.search(text):
+            return [rel + " uses @tailwind base/components/utilities. That is Tailwind 3 syntax; this project has Tailwind " + str(major) + ", which ignores it, so no utility class (flex, grid, p-4, bg-...) is generated and the site shows as unstyled HTML. Replace those lines with the single line @import \"tailwindcss\"; at the very top of the file (a Google Fonts @import url(...) may come before it). Keep custom tokens in @theme { }."]
+        if not TW_IMPORT.search(text) and ("@theme" in text or name in ("index.css", "globals.css", "global.css", "app.css", "tailwind.css")):
+            return [rel + " does not contain @import \"tailwindcss\";. Without that line Tailwind generates nothing: every className such as flex, grid, gap-6, rounded-xl or bg-zinc-900 has no effect and the whole site renders as unstyled HTML stacked to one side. Put @import \"tailwindcss\"; at the top (only a Google Fonts @import url(...) may come before it) and keep it in every rewrite of this file."]
+    elif major == 3 and not TW_V3_DIRECTIVE.search(text) and not TW_IMPORT.search(text) and name in ("index.css", "globals.css", "global.css", "tailwind.css"):
+        return [rel + " has no @tailwind base; @tailwind components; @tailwind utilities; lines, so Tailwind 3 generates no utility classes and the site renders unstyled. Add them at the top."]
+    return []
+
+
+def tailwind_problems(files):
+    """Per web root: Tailwind is a dependency and the code uses utility classes, but no stylesheet loads it."""
+    problems = []
+    for web in web_roots(files):
+        package = next((text for rel, text in files if rel == web + "package.json"), "") or ""
+        major = tailwind_major(package)
+        if not major:
+            continue
+        inside = [(rel, text) for rel, text in files if rel.startswith(web)]
+        for rel, text in inside:
+            problems.extend(css_problems(rel[len(web):], text, package))
+        uses = any(text and is_frontend(rel) and UTILITY_HINT.search(text) for rel, text in inside)
+        loads = any(text and rel.endswith(".css") and (TW_IMPORT.search(text) or TW_V3_DIRECTIVE.search(text)) for rel, text in inside)
+        if uses and not loads and not any("does not contain @import" in item or "@tailwind base" in item for item in problems):
+            problems.append("The components in " + (web or "./") + " use Tailwind classes (flex, grid, p-4, rounded...) but no stylesheet loads Tailwind, so none of them apply and the site renders as unstyled HTML. Add @import \"tailwindcss\"; at the top of src/index.css and import that file in main.jsx.")
+    return problems
 
 
 def walk(root):
@@ -287,6 +337,7 @@ def project_problems(root, request="", written=None):
         if len(makers) > 1:
             problems.append("More than one router: " + ", ".join(makers[:4]) + " each create one (BrowserRouter/Router/RouterProvider). React stops with an error and the page stays white. Keep the single <BrowserRouter> in main.jsx and use only <Routes>/<Route> in App.jsx.")
     problems.extend(python_problems(files))
+    problems.extend(tailwind_problems(files))
     empty = empty_folders(root)
     if empty:
         problems.append("Empty folders: " + ", ".join(empty[:12]) + (" and " + str(len(empty) - 12) + " more" if len(empty) > 12 else "") + ". Folders without files are not structure, they are clutter. Put the real code in them or delete them (rmdir).")

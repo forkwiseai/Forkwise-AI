@@ -419,6 +419,81 @@ The exact next steps, in order. Include the current task list.
 If there is a previous summary in the text, merge it into the new one: nothing from it may be lost."""
 
 
+RTL_SCRIPT = re.compile(r"[\u0600-\u06FF\u0590-\u05FF]")
+LATIN = re.compile(r"[A-Za-z]")
+STRAY_SCRIPT = re.compile(r"[\uac00-\ud7af\u3040-\u30ff\u4e00-\u9fff\u0400-\u04ff]")
+GERMAN_HINT = re.compile(r"\b(und|nicht|abgeschlossen|Zusammenfassung|Seiten|wurde)\b")
+
+
+def language_problem(request, content):
+    """The final answer should be in the user's language and in one script. A model that slips into English, German
+    or stray Korean in a Persian chat is losing track; ask it to write the answer again."""
+    text = str(content or "")
+    asked = str(request or "")
+    plain = re.sub(r"```.*?```|`[^`]*`|https?://\S+|[\w./-]+\.(?:jsx?|tsx?|py|css|html|json|md)\b", " ", text, flags=re.S)
+    if len(plain.strip()) < 120:
+        return ""
+    stray = STRAY_SCRIPT.findall(plain)
+    if stray and not STRAY_SCRIPT.search(asked):
+        return "Your answer contains characters from another writing system (" + "".join(stray[:6]) + ") that do not belong in it. Write the whole answer again, cleanly, in the user's language."
+    if len(RTL_SCRIPT.findall(asked)) >= 10:
+        rtl, latin = len(RTL_SCRIPT.findall(plain)), len(LATIN.findall(plain))
+        if latin > 2 * max(rtl, 1) or GERMAN_HINT.search(plain):
+            return "The user writes in Persian, but your answer is not in Persian. Write your answer to the user again in Persian (file names, code and commands may stay as they are)."
+    return ""
+
+
+SUMMARY_SECTIONS = ("## goal", "## done so far", "## files and state", "## still to do")
+
+
+def summary_ok(text):
+    """A real summary has the sections and does not start as a pasted tool call or a half sentence."""
+    text = str(text or "").strip()
+    if len(text) < 400 or text.startswith(("[called", "{", "```")):
+        return False
+    lowered = text.lower()
+    return sum(1 for name in SUMMARY_SECTIONS if name in lowered) >= 3
+
+
+def fallback_summary(old):
+    """When the model cannot summarise: the user's words and the agent's own short statements, newest last."""
+    said = []
+    for row in old:
+        if row["role"] == "user":
+            said.append("- USER: " + (row["content"] or "")[:1500])
+        elif row["role"] == "assistant" and (row["content"] or "").strip():
+            said.append("- AGENT: " + llm.drop_noise(row["content"] or "")[:300])
+    return "## Goal and history (plain record; the automatic summary failed)\n" + "\n".join(said[-40:])
+
+
+def ground_truth(run, rows):
+    """Facts the summary must not lose, read from the database and the disk instead of a model's memory:
+    every message the user wrote, and the files that exist now in the folders the agent worked in."""
+    parts = []
+    try:
+        users = db.all_rows("SELECT content FROM messages WHERE chat_id = ? AND role = 'user' ORDER BY created_at, id", (run.chat["id"],))
+    except Exception:
+        users = [row for row in rows if row["role"] == "user"]
+    if users:
+        parts.append("## Every message from the user, word for word (newest last; the newest one is what to do now)\n" + "\n".join("- " + (row["content"] or "")[:1500] for row in users[-12:]))
+    wrote = getattr(run, "wrote", {}) or {}
+    try:
+        heads = list(project_roots_of(list(wrote)).keys())[:4]
+        listing = []
+        for head in heads:
+            root = sandbox.resolve(run.wid, head) if head else sandbox.host_root(run.wid)
+            for rel, full in weblint.walk(root):
+                if rel.endswith(weblint.WEB_SOURCE + (".py", ".css", ".html", ".json", ".md")) and not rel.endswith("package-lock.json"):
+                    listing.append((head + "/" if head else "") + rel + " (" + str(weblint.line_count(full)) + " lines)")
+                if len(listing) >= 120:
+                    break
+        if listing:
+            parts.append("## Files that exist on disk now (read one before rewriting it; never recreate a file that is listed)\n" + "\n".join("- " + item for item in listing))
+    except Exception:
+        traceback.print_exc()
+    return "\n\n".join(parts)
+
+
 def split_point(rows, limit):
     budget = int(limit * 0.30)
     used = 0
@@ -475,13 +550,21 @@ async def compact(run, forced=False):
         {"role": "system", "content": SUMMARY_PROMPT},
         {"role": "user", "content": "ORIGINAL REQUEST:\n" + first_request + todo_text + "\n\nHISTORY TO COMPRESS:\n" + transcript},
     ]
-    try:
-        summary = await llm.ask(request, model=run.model, max_tokens=4500)
-    except Exception as problem:
-        run.emit("notice", {"text": "Could not compress the context: " + str(problem)[:200]})
-        return False
-    if len(summary) < 80:
-        return False
+    summary = ""
+    for attempt in range(2):
+        try:
+            summary = await llm.ask(request, model=run.model, max_tokens=4500)
+        except Exception as problem:
+            run.emit("notice", {"text": "Could not compress the context: " + str(problem)[:200]})
+            return False
+        if summary_ok(summary):
+            break
+        request = request + [{"role": "assistant", "content": summary[:1500]},
+                             {"role": "user", "content": "That is not a summary: it copies part of the history or is cut short. Write the summary now, in Markdown, with exactly the sections ## Goal, ## Done so far, ## Files and state, ## Problems and fixes, ## Decisions and preferences, ## Still to do. Do not call tools and do not repeat file contents."}]
+    if not summary_ok(summary):
+        # A broken summary is worse than none: the agent forgets what it built and rewrites it. Keep a plain record.
+        summary = fallback_summary(old)
+    summary = summary.strip() + "\n\n" + ground_truth(run, rows)
     first_kept = rows[cut]["created_at"] if cut < len(rows) else db.now()
     for row in old:
         db.execute("UPDATE messages SET compacted = 1 WHERE id = ?", (row["id"],))
@@ -970,6 +1053,16 @@ def edit_lint(run, path):
             return []
         text = target.read_text(encoding="utf-8", errors="replace")
         found = weblint.file_problems(path, text)
+        if str(path).endswith(".css"):
+            folder = target.parent
+            for _ in range(5):
+                if (folder / "package.json").exists():
+                    rel = target.relative_to(folder).as_posix()
+                    found.extend(weblint.css_problems(rel, text, weblint.read(folder / "package.json") or ""))
+                    break
+                if folder == sandbox.host_root(run.wid):
+                    break
+                folder = folder.parent
         if str(path).endswith(".py"):
             folder = target.parent
             for _ in range(4):
@@ -1107,6 +1200,7 @@ async def run_main(run, first_text):
         empties = 0
         gates = 0
         promised = 0
+        relanguaged = 0
         step = 0
         while step < config.MAX_STEPS:
             step = step + 1
@@ -1130,9 +1224,9 @@ async def run_main(run, first_text):
                     small_model_note(run)
             if run.stop_flag.is_set():
                 calls = []
-            said_meta = {}
+            said_meta = {"model": answer.get("model_key") or (run.model or {}).get("key", "")}
             if getattr(run, "continuing", False) and content.strip():
-                said_meta = {"continues": True}
+                said_meta["continues"] = True
             run.continuing = False
             message_id = save_message(run.chat["id"], "assistant", content, reasoning, calls, meta=said_meta)
             run.emit("assistant", {"step": step, "id": message_id, "content": content, "reasoning": reasoning, "tool_calls": calls, "meta": said_meta})
@@ -1162,6 +1256,11 @@ async def run_main(run, first_text):
                 if not content.strip() and answer["finish"] not in ["length", "interrupted"] and empties < 2:
                     empties = empties + 1
                     save_message(run.chat["id"], "note", "Your last turn ended with no answer and no tool call. Continue the task: call the next tool, or write your final answer to the user.", hidden=1)
+                    continue
+                drift = language_problem(getattr(run, "request", ""), content)
+                if drift and relanguaged < 2:
+                    relanguaged = relanguaged + 1
+                    save_message(run.chat["id"], "note", drift, hidden=1)
                     continue
                 if run.mode != "plan" and content.strip() and announced_more(content) and promised < 4 and run.changed:
                     promised = promised + 1
@@ -1271,7 +1370,6 @@ async def run_main(run, first_text):
     try:
         db.add_cost(run.user["id"], getattr(run, "cost", 0.0), getattr(run, "cached_tokens", 0))
         if not (run.model and run.model.get("own")) and not run.user.get("is_admin"):
-            from app import plans
             used = plans.charge_overflow(run.user, getattr(run, "cost", 0.0), getattr(run, "plan_left", None))
             if used > 0:
                 run.emit("notice", {"text": "This task used $" + format(used, ".2f") + " of your extra usage credits."})

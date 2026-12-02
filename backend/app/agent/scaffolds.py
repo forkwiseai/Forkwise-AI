@@ -3,12 +3,83 @@ never fights tooling (for example Tailwind 4 vs a Tailwind 3 config). The agent 
 the real product on top."""
 
 import json
+import re
+
+# Right-to-left languages get a real RTL starter: lang/dir on <html>, a font that has the script,
+# logical-direction CSS and locale helpers (local digits, prices, solar Hijri dates through Intl).
+LANGS = {
+    "en": {"dir": "ltr", "font": "Inter", "font_url": "", "locale": "en-US", "currency": "USD"},
+    "fa": {"dir": "rtl", "font": "Vazirmatn", "font_url": "https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;700;800&display=swap", "locale": "fa-IR", "currency": "IRT"},
+    "ar": {"dir": "rtl", "font": "Vazirmatn", "font_url": "https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;700;800&display=swap", "locale": "ar", "currency": "AED"},
+    "he": {"dir": "rtl", "font": "Rubik", "font_url": "https://fonts.googleapis.com/css2?family=Rubik:wght@300;400;500;700;800&display=swap", "locale": "he-IL", "currency": "ILS"},
+}
+PERSIAN_ONLY = re.compile(r"[پچژگکی۰-۹]")
+ARABIC_SCRIPT = re.compile(r"[\u0600-\u06FF]")
+HEBREW_SCRIPT = re.compile(r"[\u0590-\u05FF]")
+HOME_TEXT = {"en": "Replace this page with the real product.", "fa": "این صفحه را با محصول واقعی جایگزین کنید.",
+             "ar": "استبدل هذه الصفحة بالمنتج الحقيقي.", "he": "החליפו את העמוד הזה במוצר האמיתי."}
+
+
+def detect_language(*texts):
+    """Pick the starter language from the user's words: Persian letters win over Arabic, then Hebrew, else English."""
+    text = " ".join(t for t in texts if t)
+    if len(ARABIC_SCRIPT.findall(text)) >= 3:
+        return "fa" if PERSIAN_ONLY.search(text) else "ar"
+    if len(HEBREW_SCRIPT.findall(text)) >= 3:
+        return "he"
+    return "en"
+
+
+def language(code):
+    code = (code or "en").strip().lower()[:2]
+    return code if code in LANGS else "en"
+
+
+def html_open(lang):
+    info = LANGS[lang]
+    return '<html lang="' + lang + '"' + (' dir="rtl"' if info["dir"] == "rtl" else "") + ">"
+
+
+def font_links(lang):
+    url = LANGS[lang]["font_url"]
+    if not url:
+        return ""
+    return ('    <link rel="preconnect" href="https://fonts.googleapis.com" />\n'
+            '    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />\n'
+            '    <link rel="stylesheet" href="' + url + '" />\n')
+
+
+def locale_js(lang):
+    info = LANGS[lang]
+    return """// Locale helpers. Use these instead of toString() so numbers, prices and dates read naturally.
+export const LOCALE = \"""" + info["locale"] + """\"
+export const DIR = \"""" + info["dir"] + """\"
+
+export function formatNumber(value) {
+  return new Intl.NumberFormat(LOCALE).format(Number(value) || 0)
+}
+
+export function formatPrice(value) {
+  const amount = Number(value) || 0
+""" + ("""  // Toman: Intl has no IRT currency, so format the number and add the word.
+  return formatNumber(amount) + " تومان"
+""" if info["currency"] == "IRT" else """  return new Intl.NumberFormat(LOCALE, { style: "currency", currency: \"""" + info["currency"] + """\" }).format(amount)
+""") + """}
+
+export function formatDate(value) {
+  const date = value instanceof Date ? value : new Date(value)
+  if (Number.isNaN(date.getTime())) return ""
+  return new Intl.DateTimeFormat(""" + ('"fa-IR-u-ca-persian"' if lang == "fa" else "LOCALE") + """, { year: "numeric", month: "long", day: "numeric" }).format(date)
+}
+"""
 
 REACT_DEPS = {"react": "^18.3.1", "react-dom": "^18.3.1", "react-router-dom": "^6.28.0", "lucide-react": "^0.460.0"}
 REACT_DEV = {"vite": "^5.4.11", "@vitejs/plugin-react": "^4.3.4", "tailwindcss": "^4.0.0", "@tailwindcss/vite": "^4.0.0"}
 
 
-def web(name, title, api=False):
+def web(name, title, api=False, lang="en"):
+    info = LANGS[lang]
+    rtl = info["dir"] == "rtl"
     package = {"name": name, "private": True, "version": "0.1.0", "type": "module",
                "scripts": {"dev": "vite --host 0.0.0.0 --port 5173", "build": "vite build", "preview": "vite preview --host 0.0.0.0 --port 4173"},
                "dependencies": REACT_DEPS, "devDependencies": REACT_DEV}
@@ -30,11 +101,11 @@ export default defineConfig({
 })
 """,
         "index.html": """<!doctype html>
-<html lang="en">
+""" + html_open(lang) + """
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>""" + title + """</title>
+""" + font_links(lang) + """    <title>""" + title + """</title>
   </head>
   <body>
     <div id="root"></div>
@@ -45,13 +116,20 @@ export default defineConfig({
         "src/index.css": """@import "tailwindcss";
 
 @theme {
-  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: \"""" + info["font"] + """\", ui-sans-serif, system-ui, sans-serif;
   --color-brand: #6d5cf5;
 }
 
 html, body, #root { height: 100%; }
 body { @apply bg-white text-zinc-900 antialiased; }
-""",
+""" + ("""
+/* This site is right-to-left. Use logical utilities so the layout mirrors correctly:
+   ms-* me-* ps-* pe-* start-* end-* text-start text-end border-s border-e rounded-s rounded-e.
+   Never ml-* mr-* pl-* pr-* left-* right-* text-left text-right. Flip arrow icons with rtl:-scale-x-100. */
+input, textarea, select, button { font-family: inherit; }
+input[type="email"], input[type="url"], input[type="tel"], input[type="password"], code, pre { direction: ltr; text-align: start; }
+""" if rtl else ""),
+        "src/lib/locale.js": locale_js(lang),
         "src/main.jsx": """import React from "react"
 import ReactDOM from "react-dom/client"
 import { BrowserRouter } from "react-router-dom"
@@ -104,7 +182,7 @@ export default function Home() {
   return (
     <section className="space-y-3">
       <h1 className="text-3xl font-bold tracking-tight">""" + title + """</h1>
-      <p className="text-zinc-600">Replace this page with the real product.</p>
+      <p className="text-zinc-600">""" + HOME_TEXT[lang] + """</p>
     </section>
   )
 }
@@ -218,14 +296,15 @@ def test_rejects_empty_name():
     }
 
 
-def static_files(title):
+def static_files(title, lang="en"):
+    info = LANGS[lang]
     return {
         "index.html": """<!doctype html>
-<html lang="en">
+""" + html_open(lang) + """
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>""" + title + """</title>
+""" + font_links(lang).replace("    ", "  ") + """  <title>""" + title + """</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -237,9 +316,11 @@ def static_files(title):
 """,
         "styles.css": """:root { --ink: #18181b; --muted: #52525b; --brand: #6d5cf5; --bg: #ffffff; }
 * { box-sizing: border-box; }
-body { margin: 0; font-family: Inter, system-ui, sans-serif; color: var(--ink); background: var(--bg); }
-.container { max-width: 1120px; margin: 0 auto; padding: 48px 24px; }
-.site-header { padding: 16px 24px; border-bottom: 1px solid #e4e4e7; }
+body { margin: 0; font-family: \"""" + info["font"] + """\", system-ui, sans-serif; color: var(--ink); background: var(--bg); }
+/* Use logical properties (margin-inline-start, padding-inline-end, inset-inline-start, text-align: start)
+   so the page also works right-to-left. */
+.container { max-width: 1120px; margin-inline: auto; padding-block: 48px; padding-inline: 24px; }
+.site-header { padding-block: 16px; padding-inline: 24px; border-bottom: 1px solid #e4e4e7; }
 .logo { font-weight: 700; color: inherit; text-decoration: none; }
 """,
         "main.js": "// Page behaviour goes here.\n",
@@ -254,14 +335,15 @@ TEMPLATES = {
 }
 
 
-def files_for(template, title, name):
+def files_for(template, title, name, lang="en"):
+    lang = language(lang)
     if template == "react":
-        return web(name, title), [("npm install --no-audit --no-fund", ".")], [{"name": "web", "command": "npm run dev", "cwd": ".", "port": 5173}]
+        return web(name, title, lang=lang), [("npm install --no-audit --no-fund", ".")], [{"name": "web", "command": "npm run dev", "cwd": ".", "port": 5173}]
     if template == "api":
         return api_files(title), [("python3 -m venv .venv && .venv/bin/pip install -q -r requirements.txt && .venv/bin/pytest -q", ".")], [{"name": "api", "command": ".venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000", "cwd": ".", "port": 8000, "path": "/api/health"}]
     if template == "fullstack":
         files = {}
-        for path, text in web(name + "-web", title, api=True).items():
+        for path, text in web(name + "-web", title, api=True, lang=lang).items():
             files["web/" + path] = text
         for path, text in api_files(title).items():
             files["api/" + path] = text
@@ -271,5 +353,5 @@ def files_for(template, title, name):
             {"name": "api", "command": ".venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000", "cwd": "api", "port": 8000, "path": "/api/health"},
             {"name": "web", "command": "npm run dev", "cwd": "web", "port": 5173}]
     if template == "static":
-        return static_files(title), [], [{"name": "site", "command": "python3 -m http.server 5173 --bind 0.0.0.0", "cwd": ".", "port": 5173}]
+        return static_files(title, lang), [], [{"name": "site", "command": "python3 -m http.server 5173 --bind 0.0.0.0", "cwd": ".", "port": 5173}]
     return None, [], []

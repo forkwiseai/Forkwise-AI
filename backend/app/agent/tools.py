@@ -528,7 +528,8 @@ async def scaffold_tool(run, args):
         return result("The folder " + folder + " is not empty. Pick a new folder name.", ok=False)
     title = (args.get("title") or folder.replace("-", " ").title()).strip()[:60]
     name = re.sub(r"[^a-z0-9-]", "-", folder.lower()).strip("-") or "app"
-    files, installs, services = scaffolds.files_for(template, title, name)
+    lang = scaffolds.language(args.get("language")) if args.get("language") else scaffolds.detect_language(args.get("title") or "", getattr(run, "request", ""))
+    files, installs, services = scaffolds.files_for(template, title, name, lang)
     for path, text in files.items():
         file_path = target / path
         file_path.parent.mkdir(parents=True, exist_ok=True)
@@ -539,6 +540,19 @@ async def scaffold_tool(run, args):
     run.changed = True
     rel = sandbox.relative(run.wid, target)
     report = ["Created " + rel + " from the " + template + " starter (" + str(len(files)) + " files)."]
+    if scaffolds.LANGS[lang]["dir"] == "rtl":
+        font = scaffolds.LANGS[lang]["font"]
+        if template == "api":
+            note = "Language: " + lang + ". Write API error messages users will see in that language."
+        else:
+            note = ("Language: " + lang + ", right-to-left. <html> already has lang=\"" + lang + "\" dir=\"rtl\" and the " + font + " font. "
+                    "Write every visible text in that language. Use logical spacing and position only (ms- me- ps- pe- start- end- text-start text-end), "
+                    "never ml- mr- pl- pr- left- right- text-left text-right. ")
+            if template == "static":
+                note = note + "In CSS use logical properties (margin-inline-start, padding-inline-end, inset-inline-start, text-align: start), and Intl.NumberFormat / Intl.DateTimeFormat for numbers and dates."
+            else:
+                note = note + "Show numbers, prices and dates through the helpers in src/lib/locale.js (formatNumber, formatPrice, formatDate)."
+        report.append(note)
     ok = True
     for command, where in installs:
         run.emit("notice", {"text": "Installing packages in " + (rel + "/" + where if where != "." else rel) + "..."})
@@ -721,8 +735,25 @@ async def screenshot(run, args):
         image = image_data(path)
     note = output["output"].strip()
     if not run.vision:
-        note = note + "\n(Your model cannot see images; use the page text and console output above.)"
-    return result(short(note, 8000) or "Screenshot taken.", meta={"image": rel, "url": url}, image=image)
+        seen = await blind_eyes(run, path, url + " at " + str(width) + " px wide")
+        note = note + ("\n\n" + seen if seen else "\n(Your model cannot see images and no vision model is available to describe them. Do not assume the page looks right: run check_project and verify the CSS framework really loads.)")
+    return result(short(note, 9000) or "Screenshot taken.", meta={"image": rel, "url": url}, image=image)
+
+
+BLIND_LIMIT = 25
+
+
+async def blind_eyes(run, path, where=""):
+    """A vision model's description of a screenshot for a model that cannot see, at most BLIND_LIMIT per run."""
+    from app.agent import vision
+    used = getattr(run, "blind_looks", 0)
+    if used >= BLIND_LIMIT:
+        return ""
+    data = image_data(path)
+    if not data:
+        return ""
+    run.blind_looks = used + 1
+    return await vision.describe(run, data, where)
 
 
 async def browser(run, args):
@@ -752,7 +783,8 @@ async def browser(run, args):
         if run.vision:
             image = image_data(path)
         else:
-            text = text + "\n(Your model cannot see images; use the clickable list and page text.)"
+            seen = await blind_eyes(run, path, args.get("url") or "") if action == "screenshot" else ""
+            text = text + ("\n\n" + seen if seen else "\n(Your model cannot see images; use the clickable list and page text.)")
     return result(text or "Done.", ok=bool(answer.get("ok")), meta=meta, image=image)
 
 

@@ -9,6 +9,12 @@ Checks (each is a measurement, not a judgement):
 - covered text: the element at the centre of a visible text box is neither the box nor inside it
 - unreadable text: WCAG contrast ratio of text colour to the nearest solid background below MIN_CONTRAST
 - phone layout: page wider than the 390 px screen
+- unstyled page: elements carry utility classes (flex, grid, p-4, rounded-xl, gap-6...) whose computed style shows they
+  do nothing, the sign of a stylesheet that never loads its framework (a Persian shop lost `@import "tailwindcss"`
+  and looked like raw HTML for 300 steps)
+- empty picture boxes: large boxes with a background but no picture, text or icon in them (product cards whose image
+  was never made)
+- right-to-left: Persian/Arabic/Hebrew text on a page without dir="rtl"
 
 Copied into the sandbox and run there with `python3 sitecheck.py URL...`; prints one JSON line."""
 
@@ -66,7 +72,51 @@ AUDIT = r"""
   let gap = null;
   if (head && foot && !head.contains(foot) && !foot.contains(head)) gap = Math.round(foot.getBoundingClientRect().top - head.getBoundingClientRect().bottom);
   const links = Array.from(new Set(Array.from(document.querySelectorAll('a[href]')).map(a => a.getAttribute('href')).filter(h => h && h.startsWith('/') && !h.startsWith('//') && !h.startsWith('/api') && !/\.(png|jpe?g|svg|pdf|zip)$/i.test(h)))).slice(0, 40);
-  return {covered, checked, colors, images, media, words, wide, width: W, height: H, gap, links};
+  const TESTS = [
+    [/^(flex|inline-flex)$/, s => s.display.includes('flex')],
+    [/^(grid|inline-grid)$/, s => s.display.includes('grid')],
+    [/^hidden$/, s => s.display === 'none'],
+    [/^rounded(-(sm|md|lg|xl|2xl|3xl|full))?$/, s => parseFloat(s.borderTopLeftRadius) > 0],
+    [/^p[xytrblse]?-([1-9]\d*)$/, s => ['paddingTop','paddingRight','paddingBottom','paddingLeft'].some(k => parseFloat(s[k]) > 0)],
+    [/^gap(-[xy])?-([1-9]\d*)$/, s => (parseFloat(s.columnGap) || 0) > 0 || (parseFloat(s.rowGap) || 0) > 0],
+    [/^shadow(-(sm|md|lg|xl|2xl))?$/, s => s.boxShadow && s.boxShadow !== 'none'],
+    [/^font-(bold|semibold|medium|extrabold|black)$/, s => parseInt(s.fontWeight) >= 500],
+  ];
+  let tried = 0, worked = 0;
+  const sample = [];
+  for (const el of Array.from(document.querySelectorAll('[class]')).slice(0, 2500)) {
+    const names = (typeof el.className === 'string' ? el.className : (el.getAttribute('class') || '')).split(/\s+/).filter(n => n && !n.includes(':'));
+    if (!names.length) continue;
+    const s = getComputedStyle(el);
+    for (const n of names) {
+      const test = TESTS.find(t => t[0].test(n));
+      if (!test) continue;
+      tried++;
+      if (test[1](s)) worked++; else if (sample.length < 6) sample.push(n);
+      break;
+    }
+  }
+  const page = parse(getComputedStyle(document.body).backgroundColor) || {r: 255, g: 255, b: 255};
+  const emptyBoxes = Array.from(document.querySelectorAll('div, figure, a, span')).filter(el => {
+    if (!vis(el)) return false;
+    const r = el.getBoundingClientRect();
+    if (r.width < 120 || r.height < 120 || r.width > W * 0.9) return false;
+    if ((el.innerText || '').trim().length > 0) return false;
+    if (el.querySelector('img, svg, canvas, video, picture, iframe, input, textarea, select')) return false;
+    const st = getComputedStyle(el);
+    if (st.backgroundImage && st.backgroundImage !== 'none') return false;
+    const c = parse(st.backgroundColor);
+    return c && c.a > 0.5 && (Math.abs(c.r - page.r) + Math.abs(c.g - page.g) + Math.abs(c.b - page.b)) > 6;
+  });
+  const empties = emptyBoxes.filter(el => !emptyBoxes.some(other => other !== el && el.contains(other))).length;
+  const blankSrc = Array.from(document.images).filter(i => vis(i) && !(i.getAttribute('src') || '').trim() && !i.srcset).length;
+  const sample_text = (document.body ? document.body.innerText : '').slice(0, 4000);
+  const rtlChars = (sample_text.match(/[\u0590-\u05FF\u0600-\u06FF]/g) || []).length;
+  const latinChars = (sample_text.match(/[A-Za-z]/g) || []).length;
+  const dir = (document.documentElement.getAttribute('dir') || (document.body && document.body.getAttribute('dir')) || getComputedStyle(document.body || document.documentElement).direction || '').toLowerCase();
+  const lang = (document.documentElement.getAttribute('lang') || '').toLowerCase();
+  return {covered, checked, colors, images, media, words, wide, width: W, height: H, gap, links,
+          utility: {tried, worked, sample}, empties, blankSrc, rtlChars, latinChars, dir, lang};
 }
 """
 
@@ -90,6 +140,16 @@ def judge(width, data):
     if bad:
         bad.sort()
         found.append(where + str(len(bad)) + " text block(s) are almost invisible against their background (contrast " + str(bad[0][0]) + ":1, readable text needs at least 4.5:1), e.g. \"" + bad[0][1] + "\".")
+    utility = data.get("utility") or {}
+    tried, worked = utility.get("tried", 0), utility.get("worked", 0)
+    if tried >= 8 and worked < 0.4 * tried:
+        found.append(where + "the page is unstyled: " + str(tried - worked) + " of " + str(tried) + " utility classes have no effect (e.g. " + ", ".join(utility.get("sample") or []) + "), so the layout falls back to plain stacked HTML. The CSS framework is not loading. For Tailwind 4 the main stylesheet (src/index.css) must start with @import \"tailwindcss\"; and main.jsx must import it; @tailwind base/components/utilities is Tailwind 3 syntax and does nothing in Tailwind 4. Fix that before any visual tweak.")
+    if data.get("empties", 0) >= 2:
+        found.append(where + str(data["empties"]) + " large empty boxes (a coloured box with no picture, icon or text), usually product or card images that were never made or whose path is wrong. Give every product a real image (generate_image or a file that exists) and check the paths.")
+    if data.get("blankSrc", 0):
+        found.append(where + str(data["blankSrc"]) + " <img> element(s) have an empty src, so they show nothing. Give them real images.")
+    if data.get("rtlChars", 0) > 40 and data.get("rtlChars", 0) > data.get("latinChars", 0) and data.get("dir") != "rtl":
+        found.append(where + "the text is mostly Persian/Arabic/Hebrew but the page is not right-to-left (dir is \"" + str(data.get("dir") or "unset") + "\", lang \"" + str(data.get("lang") or "unset") + "\"). Set <html lang=\"fa\" dir=\"rtl\"> (or ar/he) in index.html and use logical spacing (ms-/me-/ps-/pe-/text-start).")
     gap = data.get("gap")
     if gap is not None and gap < 0.2 * data.get("height", 800):
         found.append(where + "the main content is missing or collapsed: the footer starts " + str(gap) + " px below the header. The page body between them is empty, so header and footer touch. Check that the route renders its page component inside the layout (React Router <Outlet/>), and that the main area has content or min-height: calc(100vh - header - footer).")
