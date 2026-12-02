@@ -292,6 +292,7 @@ function Account({ onNavigate }) {
         <MenuItem icon={Blocks} onClick={() => go("/app/plugins")}>Plugins</MenuItem>
         <MenuItem icon={Sparkles} onClick={() => go("/app/customize")}>Skills and memory</MenuItem>
         {user.is_admin && <MenuItem icon={ShieldCheck} onClick={() => go("/app/admin")}>Admin</MenuItem>}
+        {user.is_admin && <MenuItem icon={Pencil} onClick={() => go("/app/blog")}>Blog studio</MenuItem>}
         <MenuSep />
         <MenuLabel>Theme</MenuLabel>
         <div className="fw-acct-theme">

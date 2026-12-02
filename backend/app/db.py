@@ -361,6 +361,25 @@ CREATE TABLE IF NOT EXISTS schedules (
     created_at REAL NOT NULL
 );
 CREATE INDEX IF NOT EXISTS schedules_user ON schedules(user_id);
+CREATE TABLE IF NOT EXISTS blog_posts (
+    id TEXT PRIMARY KEY,
+    slug TEXT NOT NULL UNIQUE,
+    title TEXT NOT NULL,
+    summary TEXT NOT NULL DEFAULT '',
+    body TEXT NOT NULL DEFAULT '',
+    tag TEXT NOT NULL DEFAULT 'Product',
+    cover TEXT NOT NULL DEFAULT '',
+    cover_alt TEXT NOT NULL DEFAULT '',
+    design TEXT NOT NULL DEFAULT '{}',
+    status TEXT NOT NULL DEFAULT 'draft',
+    lang TEXT NOT NULL DEFAULT 'en',
+    author_id TEXT NOT NULL DEFAULT '',
+    author_name TEXT NOT NULL DEFAULT '',
+    published_at REAL NOT NULL DEFAULT 0,
+    created_at REAL NOT NULL,
+    updated_at REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS blog_posts_status ON blog_posts(status, published_at);
 """
 
 
@@ -463,6 +482,26 @@ MYSQL_TABLES = [
     user_agent VARCHAR(400) NOT NULL DEFAULT '',
     created_at DOUBLE NOT NULL,
     INDEX security_events_user (user_id, created_at)
+)""",
+"""CREATE TABLE IF NOT EXISTS blog_posts (
+    id VARCHAR(64) PRIMARY KEY,
+    slug VARCHAR(160) NOT NULL,
+    title VARCHAR(300) NOT NULL,
+    summary TEXT NOT NULL,
+    body MEDIUMTEXT NOT NULL,
+    tag VARCHAR(60) NOT NULL DEFAULT 'Product',
+    cover VARCHAR(500) NOT NULL DEFAULT '',
+    cover_alt VARCHAR(300) NOT NULL DEFAULT '',
+    design TEXT NOT NULL,
+    status VARCHAR(16) NOT NULL DEFAULT 'draft',
+    lang VARCHAR(8) NOT NULL DEFAULT 'en',
+    author_id VARCHAR(64) NOT NULL DEFAULT '',
+    author_name VARCHAR(120) NOT NULL DEFAULT '',
+    published_at DOUBLE NOT NULL DEFAULT 0,
+    created_at DOUBLE NOT NULL,
+    updated_at DOUBLE NOT NULL,
+    UNIQUE KEY blog_posts_slug (slug),
+    INDEX blog_posts_status (status, published_at)
 )""",
 """CREATE TABLE IF NOT EXISTS plugins (
     id VARCHAR(64) PRIMARY KEY,
