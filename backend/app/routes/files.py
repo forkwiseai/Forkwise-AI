@@ -2,6 +2,7 @@ import io
 import os
 import re
 import zipfile
+from urllib.parse import unquote
 from fastapi import Request, HTTPException, UploadFile, File
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
@@ -72,6 +73,17 @@ def remove(wid: str, request: Request, path: str):
     return {"ok": True}
 
 
+def given_name(name):
+    # The phone app's fetch (Expo) sends file names URL-encoded ("my%20photo.jpg", Persian as %D8%...).
+    name = name or "file"
+    if re.search(r"%[0-9A-Fa-f]{2}", name):
+        try:
+            name = unquote(name, errors="strict")
+        except UnicodeDecodeError:
+            pass
+    return name
+
+
 def clean_name(name):
     name = os.path.basename(name or "file")
     name = re.sub(r"[^\w.\- ]", "_", name).strip() or "file"
@@ -85,7 +97,8 @@ async def upload(wid: str, request: Request, files: list[UploadFile] = File(...)
     saved = []
     limit = config.MAX_UPLOAD_MB * 1024 * 1024
     for item in files:
-        name = clean_name(item.filename)
+        shown = given_name(item.filename)
+        name = clean_name(shown)
         target = folder / name
         stem = target.stem
         number = 2
@@ -105,7 +118,7 @@ async def upload(wid: str, request: Request, files: list[UploadFile] = File(...)
                     raise HTTPException(status_code=413, detail=name + " is bigger than " + str(config.MAX_UPLOAD_MB) + " MB.")
                 out.write(chunk)
         rel = "uploads/" + target.name
-        saved.append({"path": rel, "name": item.filename, "size": size, "kind": tools.guess_kind(rel)})
+        saved.append({"path": rel, "name": shown, "size": size, "kind": tools.guess_kind(rel)})
     return {"files": saved}
 
 
