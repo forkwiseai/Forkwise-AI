@@ -524,3 +524,57 @@
   padding-left: 18px;
   line-height: 1.8;
 }
+
+/* First-run tour: a lit hole over the control it explains, and a card next to it. */
+.fw-tour { position: fixed; inset: 0; z-index: 9000; }
+.fw-tour-hole {
+  position: fixed; border-radius: 14px; pointer-events: none;
+  box-shadow: 0 0 0 9999px rgba(10, 10, 14, 0.58), 0 0 0 2px var(--accent, #6d5cf5);
+  transition: top .22s ease-out, left .22s ease-out, width .22s ease-out, height .22s ease-out;
+}
+.fw-tour-card {
+  position: fixed; padding: 16px 18px 14px; border-radius: 14px;
+  background: var(--bg, #fff); color: var(--text, #18181b); border: 1px solid var(--line, #e4e4e7);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, .28); animation: fw-tour-in .2s ease-out;
+}
+.fw-tour-card.is-above { transform: translateY(-100%); }
+.fw-tour-card h3 { margin: 2px 0 6px; font-size: 15px; font-weight: 650; }
+.fw-tour-card p { margin: 0; font-size: 13.5px; line-height: 1.55; color: var(--text-2); }
+.fw-tour-count { font-size: 11.5px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.fw-tour-actions { display: flex; gap: 8px; align-items: center; margin-top: 14px; }
+.fw-tour-skip { margin-inline-end: auto; background: none; border: 0; padding: 6px 2px; color: var(--text-3); cursor: pointer; font: inherit; font-size: 13px; }
+.fw-tour-back, .fw-tour-next { border-radius: 9px; padding: 7px 14px; font: inherit; font-size: 13px; cursor: pointer; }
+.fw-tour-back { background: transparent; border: 1px solid var(--line, #e4e4e7); color: inherit; }
+.fw-tour-next { background: var(--text, #18181b); border: 1px solid transparent; color: var(--bg, #fff); font-weight: 600; }
+.fw-tour-next:focus-visible, .fw-tour-back:focus-visible, .fw-tour-skip:focus-visible { outline: 2px solid var(--accent, #6d5cf5); outline-offset: 2px; }
+@keyframes fw-tour-in { from { opacity: 0; translate: 0 4px; } to { opacity: 1; translate: 0 0; } }
+@media (prefers-reduced-motion: reduce) { .fw-tour-hole, .fw-tour-card { transition: none; animation: none; } }
+
+/* Creations: everything the agent made, as a gallery. */
+.fw-cr-toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+.fw-cr-toolbar > :first-child { max-width: 100%; overflow-x: auto; white-space: nowrap; scrollbar-width: none; }
+.fw-cr-toolbar > :first-child button { white-space: nowrap; }
+.fw-cr-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px; margin-top: 14px; }
+.fw-cr-card { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--surface, var(--bg)); transition: border-color .15s ease-out, transform .15s ease-out; }
+.fw-cr-card:hover { border-color: var(--line-strong); transform: translateY(-1px); }
+.fw-cr-thumb { position: relative; display: block; width: 100%; aspect-ratio: 4 / 3; overflow: hidden; background: var(--bg-raised); color: var(--text-3); }
+.fw-cr-thumb img, .fw-cr-thumb video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.fw-cr-glyph { position: absolute; inset: 0; display: grid; place-items: center; }
+.fw-cr-thumb .fw-cr-open { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; padding: 0; background: transparent; cursor: zoom-in; }
+.fw-cr-thumb .fw-cr-open:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.fw-cr-card.is-site .fw-cr-thumb { color: var(--accent); }
+.fw-cr-body { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px 12px; min-width: 0; }
+.fw-cr-body strong { font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fw-cr-meta { font-size: 12px; color: var(--text-3); }
+.fw-cr-actions { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+.fw-cr-chat { display: inline-flex; align-items: center; gap: 5px; min-width: 0; font-size: 12.5px; color: var(--text-2); text-decoration: none; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.fw-cr-chat:hover { color: var(--text); }
+.fw-cr-dl { margin-inline-start: auto; display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; color: var(--text-2); }
+.fw-cr-dl:hover { background: var(--bg-hover, rgba(127,127,127,.12)); color: var(--text); }
+.fw-cr-none { color: var(--text-3); margin-top: 16px; }
+.fw-cr-viewer { position: fixed; inset: 0; z-index: 8000; display: grid; place-items: center; background: rgba(8, 8, 12, .78); padding: 24px; }
+.fw-cr-viewer-inner { display: flex; flex-direction: column; gap: 10px; max-width: min(1100px, 100%); max-height: 100%; }
+.fw-cr-viewer-inner img, .fw-cr-viewer-inner video { max-width: 100%; max-height: calc(100vh - 120px); object-fit: contain; border-radius: 10px; background: #000; }
+.fw-cr-viewer-bar { display: flex; align-items: center; gap: 8px; color: #f4f4f5; font-size: 13.5px; }
+.fw-cr-viewer-bar span { margin-inline-end: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fw-cr-viewer-bar .fw-cr-dl, .fw-cr-viewer-bar button { color: #f4f4f5; }

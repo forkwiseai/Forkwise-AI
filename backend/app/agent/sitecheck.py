@@ -19,6 +19,7 @@ Checks (each is a measurement, not a judgement):
 Copied into the sandbox and run there with `python3 sitecheck.py URL...`; prints one JSON line."""
 
 import json
+import re
 import sys
 
 MIN_CONTRAST = 2.0
@@ -115,7 +116,12 @@ AUDIT = r"""
   const latinChars = (sample_text.match(/[A-Za-z]/g) || []).length;
   const dir = (document.documentElement.getAttribute('dir') || (document.body && document.body.getAttribute('dir')) || getComputedStyle(document.body || document.documentElement).direction || '').toLowerCase();
   const lang = (document.documentElement.getAttribute('lang') || '').toLowerCase();
-  return {covered, checked, colors, images, media, words, wide, width: W, height: H, gap, links,
+  const plainButtons = Array.from(document.querySelectorAll('button, input[type=submit], input[type=button]')).filter(vis).filter(b => {
+    const st = getComputedStyle(b);
+    return st.backgroundColor === 'rgb(239, 239, 239)' || st.borderTopStyle === 'outset' || (st.appearance && st.appearance !== 'none' && st.appearance !== 'auto' ? false : st.backgroundColor === 'rgb(240, 240, 240)');
+  }).length;
+  const hugeImages = Array.from(document.images).filter(vis).filter(i => { const r = i.getBoundingClientRect(); return r.width > W * 0.6 && r.height > 420; }).length;
+  return {covered, checked, colors, images, media, words, wide, width: W, height: H, gap, links, plainButtons, hugeImages,
           utility: {tried, worked, sample}, empties, blankSrc, rtlChars, latinChars, dir, lang};
 }
 """
@@ -144,6 +150,10 @@ def judge(width, data):
     tried, worked = utility.get("tried", 0), utility.get("worked", 0)
     if tried >= 8 and worked < 0.4 * tried:
         found.append(where + "the page is unstyled: " + str(tried - worked) + " of " + str(tried) + " utility classes have no effect (e.g. " + ", ".join(utility.get("sample") or []) + "), so the layout falls back to plain stacked HTML. The CSS framework is not loading. For Tailwind 4 the main stylesheet (src/index.css) must start with @import \"tailwindcss\"; and main.jsx must import it; @tailwind base/components/utilities is Tailwind 3 syntax and does nothing in Tailwind 4. Fix that before any visual tweak.")
+    if data.get("plainButtons", 0) >= 2:
+        found.append(where + str(data["plainButtons"]) + " buttons still have the browser's default grey look, so they are not styled. Give every button the site's button style (colour, padding, radius, hover).")
+    if width >= 1000 and data.get("hugeImages", 0) >= 2:
+        found.append(where + str(data["hugeImages"]) + " pictures are each wider than 60% of the screen and taller than 420 px. On a shop or listing page that means the product grid is not working: cards should sit side by side with images in a fixed aspect ratio (for example aspect-square object-cover).")
     if data.get("empties", 0) >= 2:
         found.append(where + str(data["empties"]) + " large empty boxes (a coloured box with no picture, icon or text), usually product or card images that were never made or whose path is wrong. Give every product a real image (generate_image or a file that exists) and check the paths.")
     if data.get("blankSrc", 0):
@@ -156,6 +166,70 @@ def judge(width, data):
     if width < 600 and data["wide"] > data["width"] + 2:
         found.append(where + "the page is " + str(data["wide"]) + " px wide on a " + str(data["width"]) + " px phone screen, so it scrolls sideways. Find the element wider than the screen.")
     return found
+
+
+ACTION_WORDS = r"add to cart|add to bag|buy|افزودن|اضافه|سبد|خرید|علاقه|wishlist|favorite|like|filter|فیلتر|sort|مرتب|subscribe|عضویت|more|بیشتر"
+MAX_CLICKS = 6
+
+
+def interact(page, host):
+    """Uses the page the way a visitor would: clicks the shop's buttons (add to cart, wishlist, filter...) and types
+    into the search box, and reports a click that breaks: an HTTP error from the site's own API, a JavaScript
+    error, or a search box that is on the page but cannot be seen. Looking at a page proves nothing about it working."""
+    from urllib.parse import urlparse
+    found = []
+    failures = []
+    errors = []
+    page.on("response", lambda r: failures.append(str(r.status) + " " + r.request.method + " " + urlparse(r.url).path) if r.status >= 400 and urlparse(r.url).netloc == host else None)
+    page.on("pageerror", lambda e: errors.append(str(e)[:160]))
+    search = page.locator("input[type=search], input[placeholder*='جستجو'], input[placeholder*='Search' i], input[name*='search' i], input[aria-label*='search' i]")
+    try:
+        if search.count() > 0:
+            box = search.first
+            if not box.is_visible():
+                page.set_viewport_size({"width": 1280, "height": 800})
+                if not box.is_visible():
+                    found.append("there is a search box on the page but it is hidden (display, size, overflow or z-index), so visitors cannot search. Make it visible in the header.")
+            else:
+                start = page.url
+                box.fill("a")
+                box.press("Enter")
+                page.wait_for_timeout(700)
+                if failures:
+                    found.append("searching made the site answer " + failures[-1] + ". Fix the search route or the request.")
+                    failures.clear()
+                if page.url != start:
+                    page.go_back(wait_until="networkidle", timeout=8000)
+    except Exception:
+        pass
+    buttons = page.locator("button, [role=button]").filter(has_text=re.compile(ACTION_WORDS, re.I))
+    clicked = 0
+    try:
+        total = min(buttons.count(), 30)
+    except Exception:
+        total = 0
+    for index in range(total):
+        if clicked >= MAX_CLICKS:
+            break
+        button = buttons.nth(index)
+        try:
+            if not button.is_visible() or not button.is_enabled():
+                continue
+            label = (button.inner_text(timeout=1000) or "").strip().replace("\n", " ")[:40]
+            before = len(failures), len(errors)
+            start = page.url
+            button.click(timeout=3000)
+            page.wait_for_timeout(900)
+            clicked = clicked + 1
+            if len(failures) > before[0]:
+                found.append("clicking \"" + label + "\" made the site answer " + failures[-1] + ", so that button does not work. Read the route's parameters and the request body, make them match, and test the click again.")
+            if len(errors) > before[1]:
+                found.append("clicking \"" + label + "\" throws a JavaScript error: " + errors[-1])
+            if page.url != start:
+                page.go_back(wait_until="networkidle", timeout=8000)
+        except Exception:
+            continue
+    return found[:5]
 
 
 def check(url, player):
@@ -182,12 +256,18 @@ def check(url, player):
                 break
             page.wait_for_timeout(600)
             data = page.evaluate(AUDIT)
+            seen_errors, seen_failed = list(errors), list(failed)
+            if width == WIDTHS[0] and not url.startswith("file:"):
+                try:
+                    problems.extend(url + " " + item for item in interact(page, host))
+                except Exception:
+                    pass
             page.close()
             if width == WIDTHS[0]:
-                if errors:
-                    problems.append("JavaScript error on " + url + ": " + errors[0])
-                if failed:
-                    problems.append("Files of " + url + " are missing: " + "; ".join(failed[:4]))
+                if seen_errors:
+                    problems.append("JavaScript error on " + url + ": " + seen_errors[0])
+                if seen_failed:
+                    problems.append("Files of " + url + " are missing: " + "; ".join(seen_failed[:4]))
             problems.extend(url + " " + item for item in judge(width, data))
             if width == WIDTHS[0]:
                 problems.extend(check_links(browser, url, data.get("links") or [], width))

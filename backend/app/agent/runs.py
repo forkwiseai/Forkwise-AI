@@ -340,6 +340,7 @@ def build_engine(run):
                 path = (outcome.get("meta") or {}).get("path") if outcome.get("ok") else ""
                 if path:
                     run.step_edits.add(path)
+                    churn_check(run, path)
                     report = await codecheck.quick(run, path)
                     lint = edit_lint(run, path)
                     if lint:
@@ -590,6 +591,22 @@ def small_model_note(run):
     run.small_noted = True
     save_message(run.chat["id"], "note", prompt.SMALL_MODEL, hidden=1)
     run.emit("notice", {"text": "This model often breaks tool calls, so it was given stricter step-by-step rules."})
+
+
+CHURN_EDITS = 6
+
+
+def churn_check(run, path):
+    """Edits that all succeed can still go in circles: in the shop run index.css was changed 16 times and the
+    agent chased contrast for 300 steps while the real cause (Tailwind never loaded) sat untouched."""
+    counts = getattr(run, "edit_counts", None)
+    if counts is None:
+        counts = run.edit_counts = {}
+    counts[path] = counts.get(path, 0) + 1
+    if counts[path] in (CHURN_EDITS, CHURN_EDITS * 2):
+        save_message(run.chat["id"], "note", "You have now changed " + path + " " + str(counts[path]) + " times in this task. Repeated small fixes to one file mean the real cause is somewhere else. Stop editing it. Step back: run check_project, open the page with screenshot, and ask what would make all the symptoms true at once (for a page that looks unstyled: is the CSS framework loaded at all? for a failing request: do the frontend call and the backend route really match?). Fix that cause, then verify.", hidden=1)
+        run.emit("notice", {"text": "The same file was edited " + str(counts[path]) + " times, so the agent was told to look for the root cause."})
+        run.want_advice = "The agent has edited " + path + " " + str(counts[path]) + " times without finishing. What root cause could it be missing, and how should it check it?"
 
 
 def warn_if_stuck(run, name, args, outcome):

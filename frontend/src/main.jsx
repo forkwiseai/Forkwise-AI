@@ -28,6 +28,7 @@ const AppHome = lazy(() => import("./pages/app/Home"))
 const Chat = lazy(() => import("./pages/app/Chat"))
 const Settings = lazy(() => import("./pages/app/Settings"))
 const Projects = named(() => import("./pages/app/Projects"), "Projects")
+const Creations = named(() => import("./pages/app/Creations"), "Creations")
 const Project = named(() => import("./pages/app/Projects"), "Project")
 const Billing = named(() => import("./pages/app/More"), "Billing")
 const Customize = lazy(() => import("./pages/app/Customize"))
@@ -110,6 +111,7 @@ function App() {
           <Route path="c/:chatId" element={<Chat />} />
           <Route path="templates" element={<AppTemplates />} />
           <Route path="projects" element={<Projects />} />
+          <Route path="creations" element={<Creations />} />
           <Route path="projects/:projectId" element={<Project />} />
           <Route path="settings" element={<Settings />} />
           <Route path="settings/:tab" element={<Settings />} />

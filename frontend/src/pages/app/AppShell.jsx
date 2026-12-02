@@ -1,4 +1,5 @@
 import { Suspense, useEffect, useState } from "react"
+import Tour from "../../components/app/Tour"
 import { Navigate, Outlet, useLocation, useNavigate } from "react-router-dom"
 import { Menu, PanelLeftOpen } from "lucide-react"
 import { autoLink } from "../../lib/ownBrowser"
@@ -179,6 +180,7 @@ export default function AppShell() {
       <ShareDialog />
       <Toasts />
       <ConnectionBanner />
+      <Tour />
     </ConfirmProvider>
   )
 }

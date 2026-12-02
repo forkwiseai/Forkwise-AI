@@ -120,6 +120,214 @@ def tailwind_problems(files):
     return problems
 
 
+# ---- frontend <-> backend contract -------------------------------------------------------------------------
+# From the shop run: the cart page sent {"product_id": 3, "quantity": 1} as a JSON body, the FastAPI route read
+# product_id and quantity as query parameters, every "add to cart" answered 422, and nothing noticed.
+PY_ROUTE = re.compile(r"""@(\w+)\.(get|post|put|patch|delete)\(\s*["']([^"']*)["'][^)]*\)\s*\n(?:\s*@[^\n]*\n)*\s*(?:async\s+)?def\s+\w+\s*\((.*?)\)\s*(?:->[^:]*)?:""", re.S)
+PY_ROUTER_PREFIX = re.compile(r"""(\w+)\s*=\s*APIRouter\(([^)]*)\)""")
+PY_INCLUDE = re.compile(r"""include_router\(\s*([\w.]+)\s*(?:,([^)]*))?\)""")
+PY_ALIAS = re.compile(r"""from\s+[\w.]*?(\w+)\s+import\s+router\s+as\s+(\w+)""")
+PY_MODEL = re.compile(r"""class\s+(\w+)\s*\(\s*(?:BaseModel|SQLModel)[^)]*\)""")
+PREFIX_ARG = re.compile(r"""prefix\s*=\s*["']([^"']*)["']""")
+SCALAR = re.compile(r"""^(?:Optional\[)?(?:int|str|float|bool|Decimal|UUID)\]?(?:\s*\|\s*None)?$""")
+NOT_INPUT = re.compile(r"""Depends\(|Request\b|Response\b|Session\b|BackgroundTasks|UploadFile|Form\(|File\(|Header\(|Cookie\(|WebSocket""")
+JS_CALL = re.compile(r"""(?:\bfetch|\b(\w+)\.(get|post|put|patch|delete)|\b(request|apiFetch|apiRequest|api|http|call|send|client))\s*\(\s*(["'`])(/[^"'`]*)\4""")
+
+
+def split_params(text):
+    parts, depth, current = [], 0, ""
+    for char in text:
+        if char in "([{":
+            depth = depth + 1
+        elif char in ")]}":
+            depth = depth - 1
+        if char == "," and depth == 0:
+            parts.append(current)
+            current = ""
+        else:
+            current = current + char
+    if current.strip():
+        parts.append(current)
+    return [part.strip() for part in parts if part.strip() and part.strip() not in ("*", "self")]
+
+
+def norm_path(path):
+    path = path.split("?", 1)[0]
+    path = re.sub(r"\$\{[^}]*\}", "{}", path)
+    path = re.sub(r"\{[^}]*\}", "{}", path)
+    path = re.sub(r"/+", "/", path)
+    return path.rstrip("/") or "/"
+
+
+def backend_routes(files):
+    """[(METHOD, normalised path, body model or "", [query names], file)] from FastAPI code."""
+    models = set()
+    for rel, text in files:
+        if rel.endswith(".py") and text:
+            models.update(PY_MODEL.findall(text))
+    include = {}
+    for rel, text in files:
+        if not rel.endswith(".py") or not text:
+            continue
+        aliases = {alias: stem for stem, alias in PY_ALIAS.findall(text)}
+        for target, rest in PY_INCLUDE.findall(text):
+            found = PREFIX_ARG.search(rest or "")
+            head = target.split(".")[0]
+            stem = aliases.get(head, head if target.endswith(".router") else "")
+            if stem:
+                include[stem] = found.group(1) if found else ""
+    routes = []
+    for rel, text in files:
+        if not rel.endswith(".py") or not text or "fastapi" not in text.lower() and "APIRouter" not in text:
+            continue
+        prefixes = {}
+        for name, args in PY_ROUTER_PREFIX.findall(text):
+            found = PREFIX_ARG.search(args)
+            prefixes[name] = found.group(1) if found else ""
+        stem = Path(rel).stem
+        for owner, method, path, params in PY_ROUTE.findall(text):
+            full = (include.get(stem, "") if owner in prefixes else "") + prefixes.get(owner, "") + path
+            names_in_path = set(re.findall(r"\{(\w+)", full))
+            body, query = "", []
+            for param in split_params(params):
+                name, _, rest = param.partition(":")
+                name = name.strip().lstrip("*")
+                kind, _, default = rest.partition("=")
+                kind, default = kind.strip(), default.strip()
+                if NOT_INPUT.search(param) or name in names_in_path:
+                    continue
+                if kind in models or "Body(" in default or kind.startswith(("dict", "Dict", "list[", "List[")):
+                    body = kind or "body"
+                elif SCALAR.match(kind) or (not kind and default):
+                    query.append(name)
+            routes.append((method.upper(), norm_path(full), body, query, rel))
+    return routes
+
+
+def call_options(text, start):
+    """The argument text of the call whose "(" comes right before `start`, up to its closing ")"."""
+    depth, index = 1, start
+    while index < len(text) and depth > 0 and index - start < 3000:
+        char = text[index]
+        if char in "([{":
+            depth = depth + 1
+        elif char in ")]}":
+            depth = depth - 1
+        index = index + 1
+    return text[start:index - 1]
+
+
+def frontend_calls(files):
+    """[(METHOD, raw path, sends body, sends query, file, line)] for API calls the frontend makes."""
+    calls = []
+    for rel, text in files:
+        if not text or not is_frontend(rel):
+            continue
+        for found in JS_CALL.finditer(text):
+            raw = found.group(5)
+            args = call_options(text, found.end())
+            if found.group(2):
+                method = found.group(2).upper()
+                rest = args.split(",", 1)
+                body = method in ("POST", "PUT", "PATCH") and len(rest) > 1 and rest[1].strip() not in ("", "null", "undefined", "{}")
+            else:
+                named = re.search(r"""method\s*:\s*["'`](\w+)""", args)
+                method = named.group(1).upper() if named else "GET"
+                body = bool(re.search(r"\bbody\s*:", args))
+            query = "?" in raw or bool(re.search(r"\bparams\s*:", args))
+            calls.append((method, raw, body, query, rel, text.count("\n", 0, found.start()) + 1))
+    return calls
+
+
+def api_contract_problems(files):
+    routes = backend_routes(files)
+    if len(routes) < 2:
+        return []
+    by_path = {}
+    for route in routes:
+        by_path.setdefault(route[1], []).append(route)
+    problems = []
+    for method, raw, body, query, rel, line in frontend_calls(files):
+        path = norm_path(raw)
+        options = [path, norm_path("/api" + path)] if not path.startswith("/api") else [path]
+        matched = next((p for p in options if p in by_path), None)
+        where = rel + ":" + str(line)
+        if matched is None:
+            if path.startswith("/api") or any(r[1].startswith("/api") for r in routes):
+                problems.append(where + " calls " + method + " " + raw.split("?")[0] + " but the backend has no such route, so it answers 404. Backend routes: " + ", ".join(sorted({r[0] + " " + r[1] for r in routes})[:12]) + ". Make the two match.")
+            continue
+        same = [r for r in by_path[matched] if r[0] == method]
+        if not same:
+            problems.append(where + " calls " + method + " " + matched + " but the backend only accepts " + "/".join(sorted({r[0] for r in by_path[matched]})) + " there (405 Method Not Allowed).")
+            continue
+        route = same[0]
+        if body and not route[2] and route[3] and not query:
+            problems.append(where + " sends " + method + " " + matched + " with a JSON body, but " + route[4] + " reads " + ", ".join(route[3]) + " as query parameters, so FastAPI answers 422 and the feature does nothing. Give the route a Pydantic model for the body (class XIn(BaseModel): ...) or send the values in the URL; then test it with curl.")
+        elif route[2] and not body and method in ("POST", "PUT", "PATCH"):
+            problems.append(where + " calls " + method + " " + matched + " without a body, but " + route[4] + " requires a JSON body (" + route[2] + "), so it answers 422.")
+    seen, unique = set(), []
+    for item in problems:
+        key = item.split(" ", 1)[1]
+        if key not in seen:
+            seen.add(key)
+            unique.append(item)
+    return unique[:6]
+
+
+# ---- fake features ----------------------------------------------------------------------------------------
+PASSWORD_FIELD = re.compile(r"""type\s*=\s*(?:["']password["']|\{[^}]*["']password["'])""")
+NETWORK = re.compile(r"""\bfetch\s*\(|axios|\bapi\.\w+\s*\(|\brequest\s*\(|supabase|firebase|\bpost\s*\(|useMutation""")
+HARDCODED_LOGIN = re.compile(r"""password\s*===?\s*["'][^"']+["']|["'](?:admin|123456|password)["']\s*===?\s*password""")
+FAKE_TOKEN = re.compile(r"""localStorage\.setItem\(\s*["'](?:token|auth|user|isLoggedIn|loggedIn)["']""")
+DEAD_CONTROL = re.compile(r"""href\s*=\s*["']#["']|onClick\s*=\s*\{\s*\(\s*\)\s*=>\s*\{\s*\}\s*\}|onClick\s*=\s*\{\s*\(\s*\w*\s*\)\s*=>\s*console\.log|onClick\s*=\s*\{\s*\(\s*\w*\s*\)\s*=>\s*alert\(""")
+AUTH_ROUTE = re.compile(r"login|signin|sign-in|token|auth|register|signup|sign-up", re.I)
+
+
+def fake_feature_problems(files):
+    problems = []
+    frontend = [(rel, text) for rel, text in files if text and is_frontend(rel)]
+    auth_files = [rel for rel, text in frontend if PASSWORD_FIELD.search(text)]
+    for rel, text in frontend:
+        if HARDCODED_LOGIN.search(text):
+            problems.append(rel + " checks the password against a fixed string in the browser. That is not sign-in: anyone can read it. Send the credentials to a backend route that checks a hashed password.")
+        elif FAKE_TOKEN.search(text) and not NETWORK.search(text) and re.search(r"\b(login|signIn|register|signup|signUp)\b", text):
+            problems.append(rel + " signs the user in by writing to localStorage without asking any server, so any email and password work. Call the backend's sign-in route and store the token it returns.")
+    routes = backend_routes(files)
+    if auth_files and len(routes) >= 2 and not any(AUTH_ROUTE.search(r[1]) for r in routes):
+        problems.append("There is a sign-in form (" + ", ".join(auth_files[:3]) + ") but the backend has no sign-in or sign-up route, so accounts are fake. Add register and login routes with hashed passwords (bcrypt or passlib), return a token, and protect the account and order routes with it.")
+    for rel, text in files:
+        if rel.endswith(".py") and text and re.search(r"INSERT INTO\s+users", text, re.I) and "password" in text.lower() and not re.search(r"bcrypt|passlib|argon2|hashlib|pbkdf2|scrypt|hash_password|get_password_hash", text):
+            problems.append(rel + " stores user passwords without hashing them. Hash them with bcrypt or passlib before saving and compare hashes on sign-in.")
+    dead = [(rel, len(DEAD_CONTROL.findall(text))) for rel, text in frontend]
+    dead = [(rel, count) for rel, count in dead if count]
+    total = sum(count for _, count in dead)
+    if total >= 3:
+        problems.append(str(total) + " links or buttons do nothing (href=\"#\", empty onClick, console.log or alert) in " + ", ".join(rel + " (" + str(count) + ")" for rel, count in dead[:5]) + ". Every visible control must work: link it to a real page or give it a real action.")
+    return problems
+
+
+ASSET_REF = re.compile(r"""["'`](/?(?:images|image|img|assets|static|uploads|media|products|photos)/[^"'`\s${}]+\.(?:png|jpe?g|webp|svg|gif|avif))["'`]""", re.I)
+
+
+def missing_assets(root, files):
+    """Pictures the code points at that do not exist anywhere in the project. In the shop run two of three
+    products showed an empty grey box because only two images were ever made."""
+    root = Path(root)
+    names = {Path(rel).name.lower() for rel, _ in walk(root)}
+    missing = {}
+    for rel, text in files:
+        if not text or not rel.endswith(WEB_SOURCE + (".py", ".json", ".html", ".css")) or rel.endswith("package-lock.json"):
+            continue
+        for found in ASSET_REF.finditer(text):
+            ref = found.group(1)
+            if Path(ref).name.lower() not in names:
+                missing.setdefault(ref, rel)
+    if len(missing) < 1:
+        return []
+    refs = sorted(missing)
+    return ["These pictures are used but do not exist in the project, so they show as empty boxes or broken images: " + ", ".join(ref + " (in " + missing[ref] + ")" for ref in refs[:6]) + (" and " + str(len(refs) - 6) + " more" if len(refs) > 6 else "") + ". Create each one (generate_image, one per product) and save it where the path points, or fix the path."]
+
+
 def walk(root):
     """Yields (relative posix path, absolute Path) for project files, skipping dependencies and build output."""
     root = Path(root)
@@ -338,6 +546,9 @@ def project_problems(root, request="", written=None):
             problems.append("More than one router: " + ", ".join(makers[:4]) + " each create one (BrowserRouter/Router/RouterProvider). React stops with an error and the page stays white. Keep the single <BrowserRouter> in main.jsx and use only <Routes>/<Route> in App.jsx.")
     problems.extend(python_problems(files))
     problems.extend(tailwind_problems(files))
+    problems.extend(api_contract_problems(files))
+    problems.extend(fake_feature_problems(files))
+    problems.extend(missing_assets(root, files))
     empty = empty_folders(root)
     if empty:
         problems.append("Empty folders: " + ", ".join(empty[:12]) + (" and " + str(len(empty) - 12) + " more" if len(empty) > 12 else "") + ". Folders without files are not structure, they are clutter. Put the real code in them or delete them (rmdir).")

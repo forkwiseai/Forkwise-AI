@@ -25,9 +25,19 @@ If not, use the set that fits the business. A typical 20-page set:
 | Legal & system | Privacy policy, Terms, 404 |
 
 Shops: add catalogue, category, product detail, cart, checkout, order confirmation, account.
-Persian or Arabic sites: `dir="rtl"`, `lang="fa"`, Vazirmatn font, Persian digits where natural, Jalali dates if dates show.
+Persian or Arabic sites: start with the scaffold tool (it detects the language and sets `lang`, `dir="rtl"`,
+Vazirmatn and `src/lib/locale.js` for Persian digits, toman prices and Jalali dates); use logical utilities only.
+
+Shops must really work, not only look finished:
+- Sign up and sign in through backend routes with hashed passwords and a token; account and orders need it.
+- Cart and checkout call API routes whose parameters match what the page sends (JSON body ↔ Pydantic model).
+- Search, filters, sort and wishlist do something real. A control that does nothing is a bug, so remove it or make it work.
+- Every product has its own picture that exists on disk.
 
 ## 2. Structure
+- Tailwind 4: `src/index.css` must keep `@import "tailwindcss";` at the top in every rewrite (only a Google
+  Fonts `@import url(...)` may come before it). `@tailwind base/components/utilities` is Tailwind 3 and does
+  nothing here. Without that line no class applies and the site looks like raw HTML.
 - A real project: Vite + React + React Router (or Next.js), `src/pages/` with one file per page,
   `src/components/` (Header, Footer, Hero, Section, Card, CTA, Form fields), `src/data/` for content
   (services, team, posts, FAQs as arrays) so pages are generated from data, not copy-pasted.
@@ -52,7 +62,9 @@ Persian or Arabic sites: `dir="rtl"`, `lang="fa"`, Vazirmatn font, Persian digit
 1. `npm run build` passes with no errors, and check_project (with the user's request as goal) lists nothing.
 2. Start it and open **every** route with `screenshot` (desktop 1280 and phone 390). Fix anything broken,
    cramped, overflowing or empty.
-3. Click through the nav and footer: every link lands on a real page.
+3. Click through the nav and footer: every link lands on a real page. For a shop, use the `browser` tool like a
+   customer: sign up, sign in, search, add two products to the cart, change a quantity, check out, and see the
+   order in the account. Every step must work; fix the API or the page until it does.
 4. Tick each page's todo only after you looked at it.
 5. README: what it is, pages list, how to run, build and deploy, where to edit content (`src/data`).
 

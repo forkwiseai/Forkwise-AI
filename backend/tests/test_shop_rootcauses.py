@@ -73,3 +73,43 @@ def test_language_drift_is_caught():
     assert runs.language_problem(request, korean)
     persian = "فروشگاه آماده است. صفحه‌های ورود، ثبت‌نام، سبد خرید و پرداخت ساخته شدند و با مرورگر بررسی شدند. فایل `web/src/App.jsx` مسیرها را دارد و همه چیز تست شده است."
     assert runs.language_problem(request, persian) == ""
+
+
+SHOP_BACKEND = [
+    ("api/app/main.py", "from fastapi import FastAPI\nfrom app.routers import cart, products\napp = FastAPI()\napp.include_router(products.router)\napp.include_router(cart.router)\n"),
+    ("api/app/routers/cart.py", 'from fastapi import APIRouter\nrouter = APIRouter(prefix="/api")\n@router.get("/cart")\ndef get_cart():\n    return []\n@router.post("/cart")\ndef add_to_cart(product_id: int, qty: int = 1):\n    return {}\n'),
+    ("api/app/routers/products.py", 'from fastapi import APIRouter\nrouter = APIRouter(prefix="/api")\n@router.get("/products/{pid}")\ndef product(pid: int):\n    return {}\n'),
+]
+
+
+def test_cart_body_sent_to_query_route_is_flagged():
+    files = SHOP_BACKEND + [("web/src/lib/api.js", 'export const add = (id, qty) => fetch("/api/cart", {\n  method: "POST",\n  body: JSON.stringify({ product_id: id, qty }),\n})\nexport const get = (id) => fetch(`/api/products/${id}`)\nexport const wish = () => fetch("/api/wishlist")\n')]
+    found = weblint.api_contract_problems(files)
+    assert any("query parameters" in item and "/api/cart" in item for item in found)
+    assert any("/api/wishlist" in item and "no such route" in item for item in found)
+    assert not any("calls GET /api/products" in item for item in found)
+
+
+def test_matching_contract_is_clean():
+    files, _, _ = scaffolds.files_for("fullstack", "Shop", "shop")
+    files = dict(files)
+    files["web/src/lib/api.js"] = 'export const add = (name) => fetch("/api/items", { method: "POST", body: JSON.stringify({ name }) })\nexport const del = (id) => fetch(`/api/items/${id}`, { method: "DELETE" })\n'
+    assert weblint.api_contract_problems(list(files.items())) == []
+
+
+def test_fake_sign_in_and_dead_controls():
+    login = 'export default function Login(){ const go = (e) => { e.preventDefault(); navigate("/account") }\nreturn <form onSubmit={go}><input type={show ? "text" : "password"} /><a href="#">a</a><a href="#">b</a><button onClick={() => {}}>c</button></form> }\n'
+    found = weblint.fake_feature_problems(SHOP_BACKEND + [("web/src/pages/Login.jsx", login)])
+    assert any("no sign-in or sign-up route" in item for item in found)
+    assert any("do nothing" in item for item in found)
+    hard = 'function login(){ if (password === "admin123") setUser(1) }\n'
+    assert any("fixed string" in item for item in weblint.fake_feature_problems([("web/src/auth.js", hard)]))
+
+
+def test_missing_product_pictures(tmp_path):
+    (tmp_path / "web" / "public" / "images").mkdir(parents=True)
+    (tmp_path / "web" / "public" / "images" / "shirt.png").write_bytes(b"x")
+    (tmp_path / "api").mkdir()
+    (tmp_path / "api" / "seed.py").write_text('P = [{"image": "/images/shirt.png"}, {"image": "/images/watch.png"}]\n')
+    found = weblint.missing_assets(tmp_path, [("api/seed.py", (tmp_path / "api" / "seed.py").read_text())])
+    assert found and "/images/watch.png" in found[0] and "shirt.png" not in found[0]

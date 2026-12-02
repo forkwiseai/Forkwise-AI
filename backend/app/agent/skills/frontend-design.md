@@ -13,6 +13,8 @@ Goal: an interface that looks designed on purpose, not like a template.
 - For a new look, write three lines in your head: the mood (calm, technical, playful, premium), one typeface pairing, one accent color with its role. Keep that decision for the whole job.
 - Pick a type scale (for example 12, 14, 16, 20, 28, 40) and a spacing scale (4, 8, 12, 16, 24, 32, 48). Use only those values.
 
+- Tailwind 4 projects: the main stylesheet starts with `@import "tailwindcss";` and keeps it in every rewrite. Put tokens in `@theme { }`. If the page looks like unstyled HTML, check this line before touching anything else.
+
 ## 2. Layout
 - Design the content first: real headings, real labels, real numbers. Never lorem ipsum.
 - One primary action per view. Secondary actions are quieter (ghost or text buttons).

@@ -7,7 +7,7 @@ from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 from app import config, db
 from app import crypto_pay, treasury
-from app.routes import auth, chats, files, settings, preview, terminal, site, billing, google, admin, desktop, connections, schedules, keys, browser, studio, avatar, plugins, share, unfurl, providers as provider_routes, voice as voice_routes
+from app.routes import auth, chats, files, settings, preview, terminal, site, billing, google, admin, desktop, connections, schedules, keys, browser, studio, avatar, plugins, share, unfurl, creations, providers as provider_routes, voice as voice_routes
 from app.agent import sandbox, runs
 
 
@@ -119,4 +119,5 @@ provider_routes.register_routes(app)
 voice_routes.register_routes(app)
 share.register_routes(app)
 unfurl.register_routes(app)
+creations.register_routes(app)
 preview.register_late(app)
