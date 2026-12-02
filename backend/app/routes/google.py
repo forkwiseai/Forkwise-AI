@@ -1,9 +1,11 @@
+import hashlib
 import secrets
 from urllib.parse import urlencode
 import bcrypt
 import httpx
-from fastapi import Request
-from fastapi.responses import RedirectResponse
+from fastapi import HTTPException, Request
+from fastapi.responses import JSONResponse, RedirectResponse
+from pydantic import BaseModel
 from app.routes import avatar
 from app import db, config, notify
 from app.routes import auth
@@ -12,6 +14,11 @@ AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
 INFO_URL = "https://openidconnect.googleapis.com/v1/userinfo"
 STATE_COOKIE = "fw_oauth"
+APP_COOKIE = "fw_oauth_app"
+# The mobile app signs in through the phone's browser, which has its own cookies. The browser ends on the app's
+# own link with a one-time code, and the app trades that code for a session of its own.
+APP_RETURN = "forkwise://auth"
+APP_CODE_SECONDS = 180
 
 
 def enabled():
@@ -30,9 +37,13 @@ def providers():
     return {"google": enabled()}
 
 
-def start(request: Request):
+def app_failure(reason):
+    return RedirectResponse(APP_RETURN + "?error=" + reason, status_code=302)
+
+
+def start(request: Request, app: int = 0):
     if not enabled():
-        return failure("google_off")
+        return app_failure("google_off") if app else failure("google_off")
     state = secrets.token_urlsafe(24)
     query = urlencode({
         "client_id": config.GOOGLE_CLIENT_ID,
@@ -44,6 +55,41 @@ def start(request: Request):
     })
     response = RedirectResponse(AUTH_URL + "?" + query, status_code=302)
     response.set_cookie(STATE_COOKIE, state, max_age=600, httponly=True, samesite="lax", secure=config.SECURE_COOKIES, path="/")
+    if app:
+        response.set_cookie(APP_COOKIE, "1", max_age=600, httponly=True, samesite="lax", secure=config.SECURE_COOKIES, path="/")
+    else:
+        response.delete_cookie(APP_COOKIE, path="/")
+    return response
+
+
+def code_id(code):
+    return "app_" + hashlib.sha256(code.encode("utf-8")).hexdigest()[:56]
+
+
+def app_code(user_id):
+    """A one-time code, valid for a few minutes, that the app trades for a session."""
+    code = secrets.token_urlsafe(32)
+    now = db.now()
+    db.execute("DELETE FROM action_codes WHERE purpose = 'app_login' AND expires_at < ?", (now,))
+    db.insert("action_codes", {"id": code_id(code), "user_id": user_id, "purpose": "app_login", "target": "", "code_hash": "",
+                               "salt": "", "expires_at": now + APP_CODE_SECONDS, "attempts": 0, "last_sent": now})
+    return code
+
+
+class ExchangeBody(BaseModel):
+    code: str
+
+
+def app_exchange(body: ExchangeBody, request: Request):
+    row = db.one_row("SELECT * FROM action_codes WHERE id = ? AND purpose = 'app_login'", (code_id(body.code.strip()),))
+    if row is None or row["expires_at"] < db.now():
+        raise HTTPException(status_code=400, detail="This sign-in link has expired. Try Continue with Google again.")
+    db.execute("DELETE FROM action_codes WHERE id = ?", (row["id"],))
+    user = db.one_row("SELECT * FROM users WHERE id = ?", (row["user_id"],))
+    if user is None:
+        raise HTTPException(status_code=400, detail="This account no longer exists.")
+    response = JSONResponse({"user": auth.public_user(user)})
+    auth.start_session(response, user["id"], request)
     return response
 
 
@@ -66,11 +112,13 @@ def find_or_create(email, name):
 
 
 async def callback(request: Request, code: str = "", state: str = "", error: str = ""):
+    from_app = request.cookies.get(APP_COOKIE) == "1"
+    fail = app_failure if from_app else failure
     if not enabled():
-        return failure("google_off")
+        return fail("google_off")
     saved = request.cookies.get(STATE_COOKIE) or ""
     if error != "" or code == "" or saved == "" or state != saved:
-        return failure("google_failed")
+        return fail("google_failed")
     try:
         async with httpx.AsyncClient(timeout=20) as client:
             token = await client.post(TOKEN_URL, data={
@@ -82,22 +130,26 @@ async def callback(request: Request, code: str = "", state: str = "", error: str
             })
             if token.status_code >= 300:
                 print("GOOGLE TOKEN FAILED", token.status_code, token.text[:200], flush=True)
-                return failure("google_failed")
+                return fail("google_failed")
             access = token.json().get("access_token") or ""
             info = await client.get(INFO_URL, headers={"Authorization": "Bearer " + access})
             if info.status_code >= 300:
-                return failure("google_failed")
+                return fail("google_failed")
             data = info.json()
     except httpx.HTTPError:
-        return failure("google_failed")
+        return fail("google_failed")
     email = auth.clean_email(data.get("email") or "")
     if email == "" or not data.get("email_verified"):
-        return failure("google_unverified")
+        return fail("google_unverified")
     name = (data.get("name") or email.split("@")[0])[:80]
     user_id = find_or_create(email, name)
     avatar.remember_google_picture(user_id, data.get("picture") or "")
-    response = RedirectResponse(config.SITE_URL + "/app", status_code=302)
-    auth.start_session(response, user_id, request)
+    if from_app:
+        response = RedirectResponse(APP_RETURN + "?code=" + app_code(user_id), status_code=302)
+        response.delete_cookie(APP_COOKIE, path="/")
+    else:
+        response = RedirectResponse(config.SITE_URL + "/app", status_code=302)
+        auth.start_session(response, user_id, request)
     response.delete_cookie(STATE_COOKIE, path="/")
     return response
 
@@ -106,3 +158,4 @@ def register_routes(app):
     app.add_api_route("/api/auth/providers", providers, methods=["GET"])
     app.add_api_route("/api/auth/google/start", start, methods=["GET"])
     app.add_api_route("/api/auth/google/callback", callback, methods=["GET"])
+    app.add_api_route("/api/auth/google/app-exchange", app_exchange, methods=["POST"])
