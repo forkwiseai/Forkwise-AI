@@ -1,0 +1,16 @@
+{
+  "name": "forkwise",
+  "version": "1.0.0",
+  "description": "Forkwise in your terminal: an AI engineer that works in the folder you run it in.",
+  "license": "UNLICENSED",
+  "bin": { "forkwise": "bin/forkwise.cjs", "fw": "bin/forkwise.cjs" },
+  "files": ["bin/forkwise.cjs", "README.md"],
+  "engines": { "node": ">=18.17" },
+  "scripts": {
+    "build": "esbuild src/index.js --bundle --platform=node --target=node18 --format=cjs --outfile=bin/forkwise.cjs --banner:js='#!/usr/bin/env node' --define:FORKWISE_VERSION='\"1.0.0\"' --log-level=warning",
+    "start": "node bin/forkwise.cjs",
+    "test": "node --test test/device.test.js"
+  },
+  "dependencies": {},
+  "devDependencies": { "esbuild": "^0.25.0", "ws": "^8.18.0" }
+}

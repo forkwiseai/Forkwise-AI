@@ -579,6 +579,26 @@
 .fw-cr-viewer-bar span { margin-inline-end: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fw-cr-viewer-bar .fw-cr-dl, .fw-cr-viewer-bar button { color: #f4f4f5; }
 
+/* Terminal sign-in */
+.fw-cli-page { min-height: 100vh; display: grid; place-items: center; padding: 24px; background: radial-gradient(80% 60% at 50% 0%, var(--accent-tint), transparent 70%), var(--bg); color: var(--text); }
+.fw-cli-card { width: min(460px, 100%); padding: 32px 28px 26px; border-radius: 20px; border: 1px solid var(--line); background: var(--surface); box-shadow: var(--shadow); text-align: center; }
+.fw-cli-card h1 { font-size: 22px; letter-spacing: -0.02em; margin: 18px 0 8px; }
+.fw-cli-logos { display: inline-flex; align-items: center; gap: 12px; }
+.fw-cli-term { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 9px; background: #111; color: #4ade80; }
+.fw-cli-dots { display: inline-flex; gap: 4px; } .fw-cli-dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--text-3); animation: fw-cli-dot 1.2s infinite; } .fw-cli-dots i:nth-child(2) { animation-delay: .2s; } .fw-cli-dots i:nth-child(3) { animation-delay: .4s; }
+@keyframes fw-cli-dot { 0%, 100% { opacity: .25 } 50% { opacity: 1 } }
+.fw-cli-text { color: var(--text-2); font-size: 14.5px; line-height: 1.6; margin: 0 0 16px; }
+.fw-cli-text b { color: var(--text); font-weight: 600; display: inline-flex; align-items: center; gap: 4px; }
+.fw-cli-code { display: flex; justify-content: center; gap: 6px; margin: 6px 0 16px; direction: ltr; }
+.fw-cli-code span { display: grid; place-items: center; width: 38px; height: 48px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--bg-raised); font: 600 22px/1 ui-monospace, SFMono-Regular, Menlo, monospace; }
+.fw-cli-code span.dash { width: 14px; border: 0; background: none; color: var(--text-3); }
+.fw-cli-hint { display: flex; gap: 6px; align-items: flex-start; text-align: start; font-size: 12.5px; color: var(--text-3); line-height: 1.5; margin: 0 0 20px; }
+.fw-cli-hint svg { flex: none; margin-top: 2px; }
+.fw-cli-actions { display: grid; grid-template-columns: 1fr 1.4fr; gap: 10px; }
+.fw-cli-page .fw-cli-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 42px; border-radius: 11px; font: 600 14px/1 inherit; cursor: pointer; }
+.fw-cli-page .fw-cli-no { background: transparent; border: 1px solid var(--line-strong); color: var(--text); }
+.fw-cli-page .fw-cli-yes { background: var(--text); border: 1px solid transparent; color: var(--bg); }
+.fw-cli-page .fw-cli-actions button:disabled { opacity: .55; cursor: default; }
 /* Blog studio: list */
 .fw-bl-hints { display: grid; gap: 8px; margin-bottom: 16px; }
 .fw-bl-hint { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg-raised); font-size: 13.5px; color: var(--text-2); }

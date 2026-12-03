@@ -19,7 +19,7 @@ export function StoreProvider({ children }) {
   const [toasts, setToasts] = useState([])
 
   const loadMe = useCallback(async () => {
-    if (!readHint() && window.location.pathname.indexOf("/app") !== 0 && window.location.pathname !== "/welcome") {
+    if (!readHint() && window.location.pathname.indexOf("/app") !== 0 && window.location.pathname !== "/welcome" && window.location.pathname !== "/cli") {
       setUser(null)
       setReady(true)
       return

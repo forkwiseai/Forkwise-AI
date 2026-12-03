@@ -29,6 +29,7 @@ const Chat = lazy(() => import("./pages/app/Chat"))
 const Settings = lazy(() => import("./pages/app/Settings"))
 const Projects = named(() => import("./pages/app/Projects"), "Projects")
 const Creations = named(() => import("./pages/app/Creations"), "Creations")
+const CliApprove = named(() => import("./pages/app/CliApprove"), "CliApprove")
 const BlogAdmin = named(() => import("./pages/app/BlogAdmin"), "BlogAdmin")
 const BlogEditorPage = named(() => import("./pages/app/BlogAdmin"), "BlogEditorPage")
 const Project = named(() => import("./pages/app/Projects"), "Project")
@@ -98,6 +99,7 @@ function App() {
         <Route path="/reset/:token" element={<Bare><Reset /></Bare>} />
         <Route path="/welcome" element={<Bare><Welcome /></Bare>} />
         <Route path="/share/:token" element={<Bare><Share /></Bare>} />
+        <Route path="/cli" element={<Bare><CliApprove /></Bare>} />
         <Route path="/studio" element={<Navigate to="/app" replace />} />
         <Route path="/studio/:chatId" element={<StudioRedirect />} />
         <Route path="/app" element={<Suspense fallback={<div style={{ position: "fixed", inset: 0, background: "#09090a" }} />}><AppShell /></Suspense>}>

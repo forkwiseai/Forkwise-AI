@@ -2,7 +2,7 @@ export const DOC_GROUPS = [
   { title: "Start here", slugs: ["getting-started", "how-forkwise-decides", "finishing-projects", "choosing-a-model", "own-api-keys"] },
   { title: "Working with Forkwise", slugs: ["the-computer", "modes-and-checkpoints", "projects", "files-and-uploads", "voice"] },
   { title: "Make it yours", slugs: ["skills", "memory", "abilities", "connectors", "project-settings"] },
-  { title: "Your computer and browser", slugs: ["desktop-app", "chrome-extension"] },
+  { title: "Your computer and browser", slugs: ["desktop-app", "terminal", "chrome-extension"] },
   { title: "Accounts", slugs: ["github-and-gmail", "schedules-and-secrets"] },
   { title: "Developers", slugs: ["api", "api-events", "self-hosting"] },
 ]
@@ -254,6 +254,63 @@ Scheduled runs happen while you are away, so they never wait for approval. They 
 ## Secrets
 
 Open **Settings, Secrets** and save a value under a name like \`STRIPE_KEY\`. Forkwise passes secrets to its terminal and to commands as environment variables, so a command can read \`$STRIPE_KEY\`. Values are encrypted, cannot be read back, and are not written into files, chats or logs. A secret can apply to every project or to one.`,
+  },
+  "terminal": {
+    title: "Forkwise in your terminal",
+    summary: "Run the agent in any folder from your shell: it edits files and runs commands right there.",
+    body: `The Forkwise terminal app works in the folder you start it in. It reads and edits your files, runs commands and shows every step as it goes, like the desktop app but inside your shell.
+
+## Install
+
+You need [Node.js](https://nodejs.org) 18 or newer. Then run this once in any terminal (PowerShell, Terminal, bash or zsh):
+
+\`\`\`
+npm install -g https://github.com/hoomanyyy/forkwise-releases/releases/download/current/forkwise-cli.tgz
+\`\`\`
+
+Run the same command again later to update.
+
+## Sign in
+
+\`\`\`
+cd my-project
+forkwise
+\`\`\`
+
+The first run shows a code like \`ABCD-1234\` and opens forkwiseai.com in your browser. Check that the code matches and press **Approve**. The terminal is now signed in to your account and appears under **Settings, API keys** as "Terminal on" plus your computer's name. Remove it there, or run \`forkwise logout\`, to sign it out.
+
+## Use
+
+Type what you want and press Enter, for example \`add a contact page with a form that emails me\`.
+
+- **Esc** stops the agent. **Ctrl+C** twice quits.
+- When the agent wants to run something that needs your approval, answer **y** (allow), **a** (always) or **n** (deny).
+- Conversations are kept per folder. They also appear in your chats on forkwiseai.com, so you can continue on another device.
+
+| Command | What it does |
+|---|---|
+| /help | List the commands |
+| /new | Start a new conversation |
+| /mode agent, plan or ask | How independently it works (see [Modes](/docs/modes-and-checkpoints)) |
+| /model | Pick a model |
+| /web | Open this conversation on forkwiseai.com |
+| /status | Show the account, folder and model |
+| /clear | Clear the screen |
+| /logout | Sign this computer out |
+
+## From scripts
+
+\`\`\`
+forkwise "fix the failing tests"     # start with a first message
+forkwise -p "update the changelog"   # run one task, print the result and exit
+forkwise --plan                      # start in plan mode
+forkwise -C ../other-project         # work in another folder
+forkwise --new                       # start a new conversation
+\`\`\`
+
+## Safety
+
+The agent can only touch the folder you started it in and its subfolders. Use \`--ask\` or \`/mode ask\` to make it ask before every change and command. Your sign-in is stored in \`~/.forkwise/cli.json\`, readable only by your user.`,
   },
   "desktop-app": {
     title: "The desktop app",
