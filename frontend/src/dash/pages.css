@@ -704,3 +704,13 @@ html[data-theme="light"] .fw .fw-paycoin-net small.is-warn { color: #9a6514; }
   .fw .fw-vn-pipe { grid-template-columns: repeat(3, 1fr); }
   .fw .fw-vn-budgetbar { grid-template-columns: repeat(2, 1fr); }
 }
+
+/* ---------- Domains ---------- */
+.fw .fw-domain-item { border-top: 1px solid var(--line); }
+.fw .fw-domain-body { padding: 4px 16px 16px; display: flex; flex-direction: column; gap: 14px; }
+.fw .fw-domain-box { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: var(--r-md); background: var(--bg-1); border: 1px solid var(--line); }
+.fw .fw-domain-box h4 { font-size: 13px; font-weight: 600; }
+.fw .fw-domain-box p { display: flex; gap: 6px; align-items: flex-start; margin: 0; }
+.fw .fw-domain-box p svg { margin-top: 3px; flex: none; }
+.fw .fw-text-danger { color: var(--red); }
+.fw .fw-list > p.fw-small { padding: 6px 14px; }

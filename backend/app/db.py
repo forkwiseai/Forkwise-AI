@@ -376,6 +376,15 @@ CREATE TABLE IF NOT EXISTS ventures (
     updated_at REAL NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ventures_user ON ventures(user_id);
+CREATE TABLE IF NOT EXISTS domains (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    domain TEXT NOT NULL,
+    token TEXT NOT NULL,
+    verified_at REAL NOT NULL DEFAULT 0,
+    created_at REAL NOT NULL,
+    UNIQUE (user_id, domain)
+);
 CREATE TABLE IF NOT EXISTS venture_log (
     id TEXT PRIMARY KEY,
     venture_id TEXT NOT NULL,
@@ -812,6 +821,15 @@ MYSQL_TABLES = [
     created_at DOUBLE NOT NULL,
     decided_at DOUBLE NOT NULL DEFAULT 0,
     INDEX venture_log_venture (venture_id)
+)""",
+"""CREATE TABLE IF NOT EXISTS domains (
+    id VARCHAR(64) PRIMARY KEY,
+    user_id VARCHAR(64) NOT NULL,
+    domain VARCHAR(255) NOT NULL,
+    token VARCHAR(128) NOT NULL,
+    verified_at DOUBLE NOT NULL DEFAULT 0,
+    created_at DOUBLE NOT NULL,
+    UNIQUE KEY domains_owner (user_id, domain)
 )""",
 ]
 

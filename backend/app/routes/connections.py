@@ -29,6 +29,11 @@ class GithubBody(BaseModel):
     label: str = ""
 
 
+class CloudflareBody(BaseModel):
+    token: str
+    label: str = ""
+
+
 class LabelBody(BaseModel):
     label: str
 
@@ -122,6 +127,24 @@ async def add_github(body: GithubBody, request: Request):
     meta = {"avatar": data.get("avatar_url") or "", "name": data.get("name") or "", "kind": "token"}
     connection_id = save_connection(user["id"], "github", login, body.label.strip()[:60], scopes, token, meta=meta)
     return {"id": connection_id, "account": login}
+
+
+async def add_cloudflare(body: CloudflareBody, request: Request):
+    """The owner's own Cloudflare API token (Zone: DNS: Edit). Sealed in the vault; the agent never sees it."""
+    from app.agent import ship
+    user = current_user(request)
+    token = body.token.strip()
+    if len(token) < 20 or " " in token:
+        raise HTTPException(status_code=400, detail="Paste a Cloudflare API token (My Profile > API Tokens > Create Token > Edit zone DNS).")
+    try:
+        active = await ship.cf_verify_token(token)
+    except ValueError as problem:
+        raise HTTPException(status_code=400, detail=str(problem))
+    if not active:
+        raise HTTPException(status_code=400, detail="Cloudflare says this token is not active.")
+    account = "cloudflare-" + token[-4:]
+    connection_id = save_connection(user["id"], "cloudflare", account, body.label.strip()[:60], "dns", token, meta={"kind": "token"})
+    return {"id": connection_id, "account": account}
 
 
 def github_start(request: Request):
@@ -330,6 +353,7 @@ def delete_secret(secret_id: str, request: Request):
 def register_routes(app):
     app.add_api_route("/api/connections", list_connections, methods=["GET"])
     app.add_api_route("/api/connections/github", add_github, methods=["POST"])
+    app.add_api_route("/api/connections/cloudflare", add_cloudflare, methods=["POST"])
     app.add_api_route("/api/connections/github/start", github_start, methods=["GET"])
     app.add_api_route("/api/connections/github/callback", github_callback, methods=["GET"])
     app.add_api_route("/api/connections/google/start", google_start, methods=["GET"])

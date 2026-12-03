@@ -11,7 +11,7 @@ from pathlib import Path
 import httpx
 from app.agent import library
 from app import db, config
-from app.agent import sandbox, web, specs, mcp, integrations, venture
+from app.agent import sandbox, web, specs, mcp, integrations, venture, ship
 
 TEXT_LIMIT = 40000
 IMAGE_TYPES = [".png", ".jpg", ".jpeg", ".gif", ".webp"]
@@ -943,6 +943,62 @@ async def venture_action(run, args):
     return result("Unknown venture action. Use: list, new, show, score, economics, stage, set_plan, check_copy, propose, log, metric, report.", ok=False)
 
 
+async def ship_tool(run, args):
+    """Agent side of Forkwise Ship. DNS and live checks go out through public resolvers; Cloudflare changes only use the owner's own saved token."""
+    action = (args.get("action") or "").strip().lower()
+    user_id = run.user["id"]
+    try:
+        if action == "domain_add":
+            return result(json.dumps(ship.start_verify(user_id, args.get("domain")), ensure_ascii=False))
+        if action == "domain_verify":
+            return result(json.dumps(await ship.check_verify(user_id, args.get("domain")), ensure_ascii=False))
+        if action == "domain_list":
+            rows = db.all_rows("SELECT * FROM domains WHERE user_id = ? ORDER BY created_at", (user_id,))
+            return result(json.dumps([ship.public_domain(row) for row in rows], ensure_ascii=False))
+        if action == "inspect":
+            return result(json.dumps(await ship.inspect(args.get("domain")), ensure_ascii=False))
+        if action == "plan":
+            return result(json.dumps(ship.plan_records(args.get("domain"), args.get("provider"), args.get("hosts"), args.get("target")), ensure_ascii=False))
+        if action == "check":
+            records = args.get("records") or []
+            if not isinstance(records, list) or not records:
+                return result("Give records (name, type, value), for example from plan.", ok=False)
+            return result(json.dumps(await ship.check_records(records), ensure_ascii=False))
+        if action == "apply":
+            records = args.get("records") or []
+            if not isinstance(records, list) or not records:
+                return result("Give records (name, type, value), for example from plan.", ok=False)
+            out = await ship.apply_records(user_id, args.get("domain"), records, bool(args.get("confirm")), args.get("connection") or "")
+            return result(json.dumps(out, ensure_ascii=False))
+        if action == "live":
+            return result(json.dumps(await ship.live_check(args.get("domain")), ensure_ascii=False))
+        if action == "audit":
+            folder = sandbox.resolve(run.wid, args.get("path") or ".")
+            return result(json.dumps(await asyncio.to_thread(ship.audit, folder), ensure_ascii=False))
+        if action in ("headers", "bundle"):
+            if action == "headers":
+                files = ship.header_files(args.get("target"))
+                notes = ["Add these to the project, deploy, then run live to confirm. The Content-Security-Policy is report-only first so it cannot break the site; tighten it after reading the reports."]
+            else:
+                made = ship.bundle(args.get("kind"), args.get("name"), args.get("domain"), args.get("port") or 3000, args.get("start") or "", args.get("database") or "")
+                files = {"deploy/" + path: text for path, text in made["files"].items()}
+                notes = made["notes"]
+            written = []
+            for rel, text in files.items():
+                target = sandbox.resolve(run.wid, rel)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(text, encoding="utf-8")
+                if rel.endswith(".sh"):
+                    target.chmod(0o755)
+                written.append(rel)
+            return result("Wrote " + ", ".join(written) + ".\n" + "\n".join(notes), meta={"files": written})
+    except ValueError as problem:
+        return result(str(problem), ok=False)
+    except httpx.HTTPError as problem:
+        return result("The network call failed: " + type(problem).__name__ + " " + str(problem)[:200], ok=False)
+    return result("Unknown ship action. Use: domain_add, domain_verify, domain_list, inspect, plan, check, apply, live, audit, headers, bundle.", ok=False)
+
+
 async def memory(run, args):
     action = args.get("action") or "list"
     user_id = run.user["id"]
@@ -1473,6 +1529,8 @@ def needs_approval(name, args):
         return False
     if name == "venture":
         return False
+    if name == "ship":
+        return args.get("action") == "apply" and bool(args.get("confirm"))
     if name == "github" and args.get("action") in integrations.GITHUB_READ:
         return False
     if name == "gmail" and args.get("action") in ["search", "read", "labels"]:
@@ -1548,6 +1606,8 @@ async def execute(run, name, args, call_id):
             return await memory(run, args)
         if name == "venture":
             return await venture_tool(run, args)
+        if name == "ship":
+            return await ship_tool(run, args)
         if name == "ask_user":
             return await ask_user(run, args, call_id)
         if name == "show_file":

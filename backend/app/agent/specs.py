@@ -181,6 +181,26 @@ BUILTIN = [
         "revenue_cents": integer("For metric."),
         "refunds_cents": integer("For metric."),
     }, ["action"]),
+    fn("ship", "Take a site live and keep it healthy (Forkwise Ship). Load the ship skill first (use_skill ship). It never needs a registrar password. "
+       "Actions: domain_add (domain) gives the TXT record that proves ownership; domain_verify (domain) checks it on two resolvers; domain_list; inspect (domain) reads real DNS, email auth, dangling CNAMEs; "
+       "plan (domain, provider, hosts, target) gives the exact records for vercel, netlify, github-pages, cloudflare-pages, server or custom incl. sub domains; check (records) verifies records on two resolvers; "
+       "apply (domain, records, confirm) adds records through the owner's linked Cloudflare token: dry run unless confirm is true, never deletes; live (domain) checks HTTPS, certificate, headers, canonical host and speed of the real site; "
+       "audit (path) audits a built site folder; headers (target) writes security header files; bundle (kind, name, domain, port, start, database) writes a server deploy bundle (Docker, Caddy with automatic HTTPS, firewall, health check, backups, CI) into deploy/.", {
+        "action": {"type": "string", "enum": ["domain_add", "domain_verify", "domain_list", "inspect", "plan", "check", "apply", "live", "audit", "headers", "bundle"]},
+        "domain": string("Domain such as example.com (not a URL)."),
+        "provider": string("For plan: vercel, netlify, github-pages, cloudflare-pages, server or custom."),
+        "hosts": {"type": "array", "items": {"type": "string"}, "description": "For plan: host names such as [\"@\", \"www\", \"app\"]. @ is the root."},
+        "target": string("For plan: the provider's address (my-site.netlify.app, user.github.io, project.pages.dev), the server IP, or the host name for custom. For headers: netlify, cloudflare-pages, vercel, nginx or caddy."),
+        "records": {"type": "array", "items": {"type": "object"}, "description": "For check and apply: items with name, type and value, as returned by plan."},
+        "confirm": boolean("For apply: true only after the owner agreed to these exact records. Without it nothing changes."),
+        "connection": string("For apply: which linked Cloudflare account, if there are several."),
+        "path": string("For audit: the project folder (the build output is found automatically)."),
+        "kind": {"type": "string", "enum": ["node", "python", "static"], "description": "For bundle."},
+        "name": string("For bundle: short app name, lowercase letters, digits and dashes."),
+        "port": integer("For bundle: the port the app listens on."),
+        "start": string("For bundle: the command that starts the app."),
+        "database": {"type": "string", "enum": ["", "sqlite", "postgres"], "description": "For bundle."},
+    }, ["action"]),
     fn("ask_user", "Ask the user a question and wait for the answer. Only for decisions that truly belong to the user. Give clear options when you can.", {
         "question": string("The question."),
         "options": {"type": "array", "items": {"type": "string"}, "description": "Possible answers to click."},
@@ -267,7 +287,7 @@ def pick(wanted):
 
 
 EXPLORE_TOOLS = ["read_file", "list_dir", "glob", "grep", "web_search", "web_fetch", "screenshot"]
-GENERAL_EXCLUDE = ["task", "ask_user", "todo_write", "memory", "create_tool", "save_skill", "venture"]
+GENERAL_EXCLUDE = ["task", "ask_user", "todo_write", "memory", "create_tool", "save_skill", "venture", "ship"]
 
 
 def explore_specs():

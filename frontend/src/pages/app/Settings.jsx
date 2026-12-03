@@ -15,6 +15,7 @@ import Connections from "./settings/Connections"
 import Secrets from "./settings/Secrets"
 import ApiKeys from "./settings/ApiKeys"
 import Schedules from "./settings/Schedules"
+import Domains from "./settings/Domains"
 import Providers from "./settings/Providers"
 import Browser from "./settings/Browser"
 import ModalConnect from "../../components/video/ModalConnect"
@@ -32,6 +33,7 @@ const GROUPS = [
   ] },
   { title: "Integrations", tabs: [
     { key: "connections", label: "Connected accounts", icon: Link2, text: "GitHub, Google and other accounts" },
+    { key: "domains", label: "Domains", icon: Globe, text: "Prove a domain, plan DNS and sub domains, check a live site" },
     { key: "secrets", label: "Secrets", icon: KeyRound, text: "Keys your agent can use without seeing them" },
     { key: "api-keys", label: "API keys", icon: Terminal, text: "Use Forkwise from your own code" },
   ] },
@@ -925,6 +927,7 @@ export default function Settings() {
             {current === "secrets" && <Secrets />}
             {current === "api-keys" && <ApiKeys />}
             {current === "schedules" && <Schedules />}
+            {current === "domains" && <Domains />}
             {current === "computer" && <Computer />}
             {current === "browser" && <Browser />}
             {current === "video" && <Video />}

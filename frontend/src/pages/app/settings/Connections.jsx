@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import { useSearchParams } from "react-router-dom"
-import { Calendar, Github, HardDrive, Mail, Pencil, Plus, Trash2, TriangleAlert } from "lucide-react"
+import { Calendar, Github, Globe, HardDrive, Mail, Pencil, Plus, Trash2, TriangleAlert } from "lucide-react"
 import { api, apiUrl } from "../../../lib/api"
 import { useStore } from "../../../lib/store"
 import { Dialog as Modal, useConfirm } from "../../../dash/kit"
@@ -19,7 +19,7 @@ const SERVICES = [
 ]
 
 function AccountRow({ item, onRename, onRemove }) {
-  const Icon = item.provider === "github" ? Github : Mail
+  const Icon = item.provider === "github" ? Github : item.provider === "cloudflare" ? Globe : Mail
   return (
     <div className="fw-list-row">
       <span className="fw-avatar-s">{item.avatar ? <img src={item.avatar} alt="" /> : <Icon size={14} />}</span>
@@ -46,6 +46,8 @@ export default function Connections() {
   const [token, setToken] = useState("")
   const [label, setLabel] = useState("")
   const [busy, setBusy] = useState(false)
+  const [cfToken, setCfToken] = useState("")
+  const [cfLabel, setCfLabel] = useState("")
   const [picked, setPicked] = useState({ gmail: true, drive: false, calendar: false })
   const [editing, setEditing] = useState(null)
   const [newLabel, setNewLabel] = useState("")
@@ -68,6 +70,21 @@ export default function Connections() {
       const result = await api.post("/api/connections/github", { token: token.trim(), label: label.trim() })
       setToken("")
       setLabel("")
+      toast("Linked " + result.account, "ok")
+      load()
+    } catch (problem) {
+      toast(problem.message, "error")
+    }
+    setBusy(false)
+  }
+
+  async function addCloudflare(event) {
+    event.preventDefault()
+    setBusy(true)
+    try {
+      const result = await api.post("/api/connections/cloudflare", { token: cfToken.trim(), label: cfLabel.trim() })
+      setCfToken("")
+      setCfLabel("")
       toast("Linked " + result.account, "ok")
       load()
     } catch (problem) {
@@ -109,6 +126,7 @@ export default function Connections() {
 
   const github = data ? data.connections.filter((item) => item.provider === "github") : []
   const google = data ? data.connections.filter((item) => item.provider === "google") : []
+  const cloudflare = data ? data.connections.filter((item) => item.provider === "cloudflare") : []
   const oauthGithub = data && data.providers.github.oauth
   const oauthGoogle = data && data.providers.google.oauth
 
@@ -131,6 +149,22 @@ export default function Connections() {
           <div><button className="fw-btn fw-btn-ghost" disabled={busy || token.trim().length < 20}><Plus size={14} />Add with a token</button></div>
         </form>
         <p className="fw-muted fw-small" style={{ marginTop: 8 }}>The token is encrypted on the server and never shown again. Give it only the permissions you want Forkwise to have, such as repo and read:user.</p>
+      </div>
+
+      <div className="fw-settings-card">
+        <h3>Cloudflare DNS</h3>
+        <p className="fw-muted fw-small">Lets Forkwise add the DNS records for your site and sub domains. It always shows a dry run first, only creates or updates records, and never deletes anything. Forkwise never needs your registrar password.</p>
+        <div className="fw-list">
+          {!data && <div className="fw-list-empty">Loading…</div>}
+          {data && cloudflare.length === 0 && <div className="fw-list-empty">No Cloudflare account linked yet.</div>}
+          {cloudflare.map((item) => <AccountRow key={item.id} item={item} onRename={startRename} onRemove={remove} />)}
+        </div>
+        <form onSubmit={addCloudflare} className="fw-form-grid" style={{ marginTop: 12 }}>
+          <input className="fw-input" type="password" autoComplete="off" placeholder="Cloudflare API token" value={cfToken} onChange={(e) => setCfToken(e.target.value)} />
+          <input className="fw-input" placeholder="Label, for example My domains" value={cfLabel} onChange={(e) => setCfLabel(e.target.value)} maxLength={60} />
+          <div><button className="fw-btn fw-btn-ghost" disabled={busy || cfToken.trim().length < 20}><Plus size={14} />Add token</button></div>
+        </form>
+        <p className="fw-muted fw-small" style={{ marginTop: 8 }}>In Cloudflare: My Profile, API Tokens, Create Token, template "Edit zone DNS", and choose only the zones you want. The token is encrypted and never shown again.</p>
       </div>
 
       <div className="fw-settings-card">
