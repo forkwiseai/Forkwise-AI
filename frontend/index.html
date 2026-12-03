@@ -59,12 +59,20 @@
         ]
       }
     </script>
+    <link rel="preconnect" href="%VITE_API_URL%" crossorigin />
     <script>
       try {
         var inApp = location.pathname.indexOf("/app") === 0 || location.pathname.indexOf("/welcome") === 0
         var dark = inApp && localStorage.getItem("fw-theme-v2") !== "light"
         document.documentElement.setAttribute("data-theme", dark ? "dark" : "light")
         document.documentElement.style.background = dark ? "#11110f" : "#fcfbf8"
+        var apiBase = "%VITE_API_URL%"
+        if (inApp && location.pathname.indexOf("/welcome") !== 0 && apiBase.indexOf("%") !== 0) {
+          // Ask for the session now, in parallel with the app code, instead of after it has loaded.
+          window.__fwMe = fetch(apiBase.replace(/\/$/, "") + "/api/auth/me", { credentials: "include", headers: { "x-forkwise": "1" } })
+            .then(function (response) { return response.ok ? response.json() : null })
+            .catch(function () { return null })
+        }
       } catch (problem) {
         document.documentElement.style.background = "#fcfbf8"
       }

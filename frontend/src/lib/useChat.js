@@ -3,6 +3,7 @@ import { api, openEvents } from "./api"
 
 export const emptyLive = {
   running: false,
+  stopping: false,
   runId: null,
   seq: 0,
   text: "",
@@ -53,10 +54,12 @@ function reducer(state, action) {
   if (action.type === "optimistic") {
     return { ...state, messages: [...state.messages, action.message], live: { ...emptyLive, running: true, context: state.live.context } }
   }
+  if (action.type === "stopping") return { ...state, live: { ...state.live, running: false, stopping: true, waiting: {}, drafts: {} } }
+  if (action.type === "stopFailed") return state.live.stopping ? { ...state, live: { ...state.live, running: true, stopping: false } } : state
   if (action.type === "runStarted") return { ...state, live: { ...state.live, running: true, runId: action.runId } }
   if (action.type === "queued") return { ...state, live: { ...state.live, queued: [...state.live.queued, action.text] } }
   if (action.type === "failed") {
-    return { ...state, messages: state.messages.filter((message) => message.id !== action.tempId), live: { ...state.live, running: false, error: action.error } }
+    return { ...state, messages: state.messages.filter((message) => message.id !== action.tempId), live: { ...state.live, running: false, stopping: false, error: action.error } }
   }
   if (action.type === "clearError") return { ...state, live: { ...state.live, error: "" } }
   if (action.type === "event") return applyEvent(state, action.event)
@@ -67,8 +70,10 @@ function reducer(state, action) {
 function applyEvent(state, event) {
   const live = { ...state.live, seq: Math.max(state.live.seq, event.seq + 1) }
   const kind = event.type
+  // After Stop is pressed the screen is already idle; the run's last events must not wake it up again.
+  if (state.live.stopping && kind !== "done" && kind !== "start") return state
   if (kind === "start") {
-    live.running = true
+    live.running = !state.live.stopping
     live.runId = event.run_id
     // clientKey keeps the React key stable when the temporary id is replaced, so the bubble doesn't re-mount.
     const messages = state.messages.map((message) => (message.temp ? { ...message, id: event.message_id, temp: false, clientKey: message.clientKey || message.id } : message))
@@ -149,7 +154,7 @@ function applyEvent(state, event) {
   if (kind === "changes") return { ...state, changes: event.files, live }
   if (kind === "notice") return { ...state, live: { ...live, notices: [...live.notices, event.text] } }
   if (kind === "error") return { ...state, live: { ...live, error: event.text } }
-  if (kind === "done") return { ...state, live: { ...live, running: false, waiting: {}, drafts: {}, text: "", reasoning: "", status: event.status } }
+  if (kind === "done") return { ...state, live: { ...live, running: false, stopping: false, waiting: {}, drafts: {}, text: "", reasoning: "", status: event.status } }
   return { ...state, live }
 }
 
@@ -254,6 +259,8 @@ export function useChat(chatId, handlers) {
     }
   }, [chatId, load, listen])
 
+  const stopAsked = useRef(false)
+
   async function send(content, extra) {
     const tempId = "temp" + Date.now()
     const options = extra || {}
@@ -264,22 +271,40 @@ export function useChat(chatId, handlers) {
     try {
       const data = await api.post("/api/chats/" + chatId + "/messages", { content, attachments: options.attachments || [], model: options.model || "", mode: options.mode || "", effort: options.effort || "", skills: options.skills || [], voice: Boolean(options.voice) })
       if (data.queued) {
+        stopAsked.current = false
         dispatch({ type: "queued", text: content })
+        return
+      }
+      if (stopAsked.current) {
+        // Stop was pressed before the server answered: stop the run it has just started.
+        stopAsked.current = false
+        api.post("/api/runs/" + data.run_id + "/stop").catch(() => {})
+        dispatch({ type: "runStarted", runId: data.run_id })
+        dispatch({ type: "stopping" })
+        listen(data.run_id, 0)
         return
       }
       dispatch({ type: "runStarted", runId: data.run_id })
       listen(data.run_id, 0)
     } catch (problem) {
+      stopAsked.current = false
       dispatch({ type: "failed", tempId, error: problem.message })
     }
   }
 
   async function stop() {
-    if (!state.live.runId) return
-    try {
-      await api.post("/api/runs/" + state.live.runId + "/stop")
-    } catch (problem) {
+    if (!state.live.running) return
+    const runId = state.live.runId
+    // The screen goes idle at once; the server is told in the background.
+    dispatch({ type: "stopping" })
+    if (!runId) {
+      stopAsked.current = true // the message is still on its way; send() stops the run when it starts
       return
+    }
+    try {
+      await api.post("/api/runs/" + runId + "/stop")
+    } catch (problem) {
+      dispatch({ type: "stopFailed" })
     }
   }
 

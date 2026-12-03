@@ -920,6 +920,62 @@ async def show_file(run, args):
     return result("The user now sees " + rel + " with a download button.", meta=meta)
 
 
+async def draw_action(run, args, action, folder, rel):
+    """Forkwise Draw: frame-by-frame Python (pycairo) motion graphics, no browser. Actions draw_new, draw_check, draw_still, draw_render."""
+    from app.agent import video
+    stamp = str(int(time.time() * 1000))
+    if action == "draw_new":
+        template = "story" if str(args.get("template") or "").strip().lower() == "story" else "promo"
+        ok, log = await video.run_draw(run, folder, ["init", ".", "--template", template], 120)
+        return result(short(log, 4000) + "\nEdit " + rel + "/draw.py (read the kit helpers at the top of /opt/forkwise/motion/fwdraw.py if you need one), then run draw_check, draw_still and draw_render.", ok=ok)
+    if not (folder / "draw.py").exists():
+        return result("There is no " + rel + "/draw.py. Run video with action draw_new first.", ok=False)
+    if action == "draw_voice":
+        ok, log = await video.run_draw(run, folder, ["voice", "."], 1800)
+        return result(short(log, 6000) + "\nEvery word now has an exact time. Use k.when(\"phrase\") in the scenes to place camera moves and actions on the words, then draw_check.", ok=ok)
+    if action == "draw_check":
+        ok, log = await video.run_draw(run, folder, ["check", "."], 600)
+        return result(short(log, 8000), ok=ok)
+    if action == "draw_still":
+        target = "build/review/draw-" + stamp + ".png"
+        times = [t for t in str(args.get("times") or "").replace(" ", "").split(",") if t][:6] or ["0.5", "2", "4"]
+        argv = ["still", "."]
+        for item in times:
+            argv += ["--at", item]
+        argv += ["--sheet", "-o", target] if len(times) > 1 else ["-o", target]
+        (folder / "build/review").mkdir(parents=True, exist_ok=True)
+        ok, log = await video.run_draw(run, folder, argv, 600)
+        image_path = folder / target
+        if not image_path.exists():
+            return result("The still failed:\n" + short(log, 6000), ok=False)
+        note = "" if run.vision else "\n(Your model cannot see images; rely on the errors above.)"
+        return result(short(log, 4000) + note, meta={"image": rel + "/" + target}, image=image_data(image_path) if run.vision else None)
+    if action == "draw_render":
+        output = (args.get("output") or "out/video.mp4").strip().lstrip("/")
+        if not output.endswith(".mp4"):
+            output = output + ".mp4"
+        draft = bool(args.get("draft"))
+        if draft and output == "out/video.mp4":
+            output = "out/draft.mp4"
+        argv = ["render", ".", "-o", output]
+        if draft:
+            argv.append("--draft")
+        audio = (args.get("file") or "").strip().lstrip("/")
+        if audio:
+            if not (folder / audio).exists():
+                return result("The audio file " + rel + "/" + audio + " does not exist.", ok=False)
+            argv += ["--audio", audio]
+        run.emit("notice", {"text": "Rendering the " + ("draft" if draft else "final") + " video frame by frame. Long videos can take several minutes."})
+        ok, log = await video.run_draw(run, folder, argv, 5400)
+        video_path = folder / output
+        if not video_path.exists():
+            return result("The render failed:\n" + short(log, 10000), ok=False)
+        meta = {"file": rel + "/" + output, "size": video_path.stat().st_size, "kind": "video", "caption": "Draft preview" if draft else ""}
+        run.emit("file", meta)
+        return result(short(log, 4000) + "\n\nLook at stills of the busiest moments (draw_still) if you have not, then tell the user where the file is.", ok=ok, meta=meta)
+    return result("Unknown draw action " + action + ". Use draw_new, draw_check, draw_still or draw_render.", ok=False)
+
+
 async def video_tool(run, args):
     from argparse import Namespace
     from app.agent import video
@@ -936,6 +992,8 @@ async def video_tool(run, args):
         video.engine().command_init(Namespace(project=str(folder), size=size, language=language))
         return result("Created " + rel + "/project.json, " + rel + "/scenes/01-opening.html (a starting example: replace it) and " + rel + "/assets/. "
                       "Now write the script into project.json (scenes with lines and who speaks), write one HTML file per scene, then run video voice.")
+    if action.startswith("draw_"):
+        return await draw_action(run, args, action, folder, rel)
     if not (folder / "project.json").exists():
         return result("There is no " + rel + "/project.json. Run video with action new first.", ok=False)
     stamp = str(int(time.time() * 1000))

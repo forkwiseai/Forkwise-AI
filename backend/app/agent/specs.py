@@ -171,8 +171,10 @@ BUILTIN = [
         "Actions: new (create the project folder), voice (make the voices and get exact line timings), storyboard (one frame of every scene, shown to the user), "
         "preview (frames of one scene at chosen times, for you to check), render (draft or final video; final also gives the source as a zip), "
         "transcribe (word-timed transcript of a video or audio file the user gave, for editing real footage), cuts (keep-ranges of that file with pauses and filler words removed), "
-        "beats (tempo and beat times of a music file, to cut and animate on the beat).", {
-        "action": string("new | voice | storyboard | preview | render | transcribe | cuts | beats"),
+        "beats (tempo and beat times of a music file, to cut and animate on the beat). "
+        "Forkwise Draw is the second engine: you write Python (pycairo) that draws every frame from the time alone, like an After Effects project in code. It is best for long explainers, data stories, "
+        "kinetic text, charts, promos and anything that must be pixel-exact. It has cameras (zoom, pan, shake), transitions (wipes, iris, slides, zoom, whip, flash, glitch), rigged characters that walk, run, wave, cheer, pull a rope and raise a flag with lip-sync, rain, snow, confetti, spotlights, skylines, charts, kinetic text, photos and video clips, motion blur, and narration sync: every scene lists what is said and the picture follows the exact word times, with word-by-word captions. Actions: draw_new (template: promo or story), draw_voice (make the narration and word times), draw_check, draw_still (times: seconds or beat:offset), draw_render (file = optional audio to lay under it).", {
+        "action": string("new | voice | storyboard | preview | render | transcribe | cuts | beats | draw_new | draw_voice | draw_check | draw_still | draw_render"),
         "file": string("For transcribe, cuts and beats: the media file inside the project, for example assets/raw/interview.mp4."),
         "gap": string("For cuts: pauses longer than this many seconds are cut (default 0.45; 0.25 for fast social edits)."),
         "project": string("Project folder, for example video (default)."),
@@ -181,6 +183,7 @@ BUILTIN = [
         "scene": integer("For preview: scene number (1 = first)."),
         "times": string("For preview: seconds inside the scene, comma separated, for example 0.5,2,3.5. Leave empty for 5 evenly spread frames."),
         "scenes": string("For render: only these scenes, for example 1-3,7 (still puts them together)."),
+        "template": string("For draw_new: promo (default) or story (voiced, vertical, characters and camera)."),
         "draft": boolean("For render: fast half-size preview. Use it to check timing and motion, then render the final."),
         "output": string("For render: file name inside the project, default out/video.mp4."),
     }, ["action"]),

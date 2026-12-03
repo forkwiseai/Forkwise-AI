@@ -91,9 +91,16 @@ export function ShellLoading() {
 }
 
 export default function AppShell() {
-  const { user, ready, theme, toast } = useStore()
+  const { user, ready, theme, toast, meChecked, loadMe } = useStore()
   const navigate = useNavigate()
   const location = useLocation()
+  // Arriving from a public page the session was never asked for; ask now instead of sending a signed-in person to /login.
+  const [asked, setAsked] = useState(false)
+  const needsCheck = ready && !user && !meChecked && !asked
+  useEffect(() => {
+    if (!needsCheck) return
+    loadMe(true).finally(() => setAsked(true))
+  }, [needsCheck, loadMe])
   const [collapsed, setCollapsed] = useState(readCollapsed)
   const [mobileOpen, setMobileOpen] = useState(false)
   const [sbWidth, setSbWidth] = useState(readSidebarWidth)
@@ -152,7 +159,7 @@ export default function AppShell() {
     return app.onOpenFolder(() => navigate("/app?folder=1"))
   }, [userId, navigate])
 
-  if (!ready) return <ShellLoading />
+  if (!ready || needsCheck) return <ShellLoading />
   if (!user) return <Navigate to={"/login?next=" + encodeURIComponent(location.pathname + location.search)} replace />
   if (!(user.settings && user.settings.onboarded) && !onboardedHere()) return <Navigate to={"/welcome?next=" + encodeURIComponent(location.pathname + location.search)} replace />
 

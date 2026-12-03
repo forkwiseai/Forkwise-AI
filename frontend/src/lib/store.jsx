@@ -11,6 +11,7 @@ export function StoreProvider({ children }) {
   const [limits, setLimits] = useState(null)
   const [emailReady, setEmailReady] = useState(false)
   const [ready, setReady] = useState(false)
+  const [meChecked, setMeChecked] = useState(false)
   const [chatsReady, setChatsReady] = useState(false)
   const [hint, setHintState] = useState(() => readHint())
   const [chats, setChats] = useState([])
@@ -18,14 +19,19 @@ export function StoreProvider({ children }) {
   const [theme, setThemeState] = useState(() => readTheme())
   const [toasts, setToasts] = useState([])
 
-  const loadMe = useCallback(async () => {
-    if (!readHint() && window.location.pathname.indexOf("/app") !== 0 && window.location.pathname !== "/welcome" && window.location.pathname !== "/cli") {
+  const loadMe = useCallback(async (force) => {
+    if (force !== true && !readHint() && window.location.pathname.indexOf("/app") !== 0 && window.location.pathname !== "/welcome" && window.location.pathname !== "/cli") {
       setUser(null)
       setReady(true)
       return
     }
     try {
-      const data = await api.get("/api/auth/me")
+      // index.html starts this request before the app code has loaded; use it once if it is there.
+      const early = window.__fwMe
+      window.__fwMe = null
+      setMeChecked(true)
+      let data = force !== true && early ? await early : null
+      if (!data || !data.user) data = await api.get("/api/auth/me")
       setUser(data.user)
       setModels(data.models)
       setUsage(data.usage)
@@ -115,7 +121,7 @@ export function StoreProvider({ children }) {
   }
 
   const value = {
-    user, setUser, signIn, signOut, hint, models, usage, dailyLimit, limits, emailReady, ready, loadMe,
+    user, setUser, signIn, signOut, hint, meChecked, models, usage, dailyLimit, limits, emailReady, ready, loadMe,
     chats, chatsReady, loadChats, patchChat, addChat, removeChat,
     projects, loadProjects, setProjects,
     theme, setTheme: setThemeState,

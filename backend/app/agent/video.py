@@ -343,6 +343,16 @@ async def run_engine(run, folder, argv, timeout):
     return await run_local(run, folder, argv, timeout)
 
 
+async def run_draw(run, folder, argv, timeout):
+    """Forkwise Draw (pycairo) needs no browser: it always runs inside the agent's own sandbox."""
+    if mode() == "off":
+        return False, "Video rendering is turned off on this server."
+    rel = sandbox.relative(run.wid, folder)
+    quoted = " ".join(shell_quote(a) for a in argv)
+    output = await sandbox.run(run.wid, "cd " + shell_quote(rel) + " && python3 " + shell_quote(tool_path()) + " draw " + quoted, timeout=timeout, limit=14000)
+    return output.get("code", 0) == 0, output["output"]
+
+
 def shell_quote(text):
     import shlex
     return shlex.quote(str(text))

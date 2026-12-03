@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect } from "react"
+import { lazy, Suspense, useEffect, useLayoutEffect } from "react"
 import { createRoot } from "react-dom/client"
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from "react-router-dom"
 import "./styles/base.css"
@@ -23,9 +23,55 @@ const Verify = named(() => import("./pages/auth/Auth"), "Verify")
 const Forgot = named(() => import("./pages/auth/Auth"), "Forgot")
 const Reset = named(() => import("./pages/auth/Auth"), "Reset")
 const Welcome = named(() => import("./pages/auth/Auth"), "Welcome")
-const AppShell = lazy(() => import("./pages/app/AppShell"))
-const AppHome = lazy(() => import("./pages/app/Home"))
-const Chat = lazy(() => import("./pages/app/Chat"))
+const loadAppShell = () => import("./pages/app/AppShell")
+const loadAppHome = () => import("./pages/app/Home")
+const loadChat = () => import("./pages/app/Chat")
+const AppShell = lazy(loadAppShell)
+const AppHome = lazy(loadAppHome)
+const Chat = lazy(loadChat)
+
+// Start downloading the app before it is opened, so the click does not wait for it.
+let appPrefetched = false
+function prefetchApp() {
+  if (appPrefetched) return
+  const link = navigator.connection || {}
+  if (link.saveData || /(^|-)2g$/.test(link.effectiveType || "")) return
+  appPrefetched = true
+  loadAppShell().catch(() => { appPrefetched = false })
+  loadAppHome().catch(() => {})
+  loadChat().catch(() => {})
+}
+
+function watchAppLinks() {
+  function near(event) {
+    const anchor = event.target && event.target.closest ? event.target.closest("a[href]") : null
+    if (!anchor) return
+    const href = anchor.getAttribute("href") || ""
+    if (href.indexOf("/app") === 0 || href === "/login" || href === "/register") prefetchApp()
+  }
+  document.addEventListener("pointerover", near, { passive: true })
+  document.addEventListener("touchstart", near, { passive: true })
+  document.addEventListener("focusin", near)
+  const idle = window.requestIdleCallback || ((callback) => setTimeout(callback, 2500))
+  window.addEventListener("load", () => idle(prefetchApp, { timeout: 6000 }), { once: true })
+  if (document.readyState === "complete") idle(prefetchApp, { timeout: 6000 })
+}
+if (typeof window !== "undefined") watchAppLinks()
+
+// Shown while the app code downloads. It already wears the app's theme, so there is no black flash.
+function AppBoot() {
+  const { theme } = useStore()
+  useLayoutEffect(() => {
+    document.documentElement.dataset.theme = theme
+    document.documentElement.style.background = theme === "dark" ? "#11110f" : "#fcfbf8"
+  }, [theme])
+  return (
+    <div className="fw fw-app">
+      <div className="fw-sb fw-sb-ghost" />
+      <main className="fw-main"><div className="fw-page" /></main>
+    </div>
+  )
+}
 const Settings = lazy(() => import("./pages/app/Settings"))
 const Projects = named(() => import("./pages/app/Projects"), "Projects")
 const Creations = named(() => import("./pages/app/Creations"), "Creations")
@@ -102,7 +148,7 @@ function App() {
         <Route path="/cli" element={<Bare><CliApprove /></Bare>} />
         <Route path="/studio" element={<Navigate to="/app" replace />} />
         <Route path="/studio/:chatId" element={<StudioRedirect />} />
-        <Route path="/app" element={<Suspense fallback={<div style={{ position: "fixed", inset: 0, background: "#09090a" }} />}><AppShell /></Suspense>}>
+        <Route path="/app" element={<Suspense fallback={<AppBoot />}><AppShell /></Suspense>}>
           <Route index element={<AppHome kind="chat" />} />
           <Route path="code" element={<AppHome kind="code" />} />
           <Route path="design" element={<Design />} />

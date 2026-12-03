@@ -1411,7 +1411,17 @@ def command_doctor(args):
     sys.exit(0 if not broken else 3)
 
 
+def command_draw(argv):
+    """Forkwise Draw (pycairo frames piped to ffmpeg): fwmotion.py draw init|check|still|render ..."""
+    import fwdraw
+    fwdraw.main(argv)
+
+
 def main():
+    if len(sys.argv) > 1 and sys.argv[1] == "draw":
+        sys.path.insert(0, str(HERE))
+        command_draw(sys.argv[2:])
+        return
     parser = argparse.ArgumentParser(description="Forkwise Motion")
     sub = parser.add_subparsers(dest="command", required=True)
     p = sub.add_parser("init")
