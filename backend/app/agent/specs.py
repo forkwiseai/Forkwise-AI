@@ -147,6 +147,40 @@ BUILTIN = [
         "id": string("Memory id, for delete."),
         "scope": {"type": "string", "enum": ["user", "project"], "description": "user: everywhere. project: only in this project."},
     }, ["action"]),
+    fn("venture", "Run a small business for the owner (Forkwise Venture). Load the venture skill first (use_skill venture). It keeps the venture's stage, budget ledger, owner approvals, numbers and weekly report. "
+       "You can NEVER spend money, publish, contact people or sign anything yourself: use propose and the owner decides. Never invent numbers or evidence. "
+       "Actions: list; new (name, idea, budget_cents); show; score (scores, evidence); economics (price_cents, unit_cost_cents, ...); stage (stage, note); set_plan (offer, audience, next); "
+       "check_copy (text); propose (kind, title, detail, amount_cents); log (kind note|lesson|work, title, detail); metric (visitors, leads, orders, revenue_cents); report.", {
+        "action": {"type": "string", "enum": ["list", "new", "show", "score", "economics", "stage", "set_plan", "check_copy", "propose", "log", "metric", "report"]},
+        "venture": string("Venture id or the start of its name. Optional when the owner has only one active venture."),
+        "name": string("Name, for new."),
+        "idea": string("The idea in a few sentences, for new."),
+        "audience": string("Who it is for, for new or set_plan."),
+        "budget_cents": integer("Whole budget in cents, for new."),
+        "currency": string("Currency code, for new. Default USD."),
+        "scores": {"type": "object", "description": "For score: demand, margin, reach, competition, effort, risk, each 0-10 (10 = good for the business)."},
+        "evidence": {"type": "array", "items": {"type": "string"}, "description": "For score: real findings with where they came from. Fewer than 3 caps the verdict."},
+        "price_cents": integer("Selling price in cents, for economics."),
+        "unit_cost_cents": integer("What one unit costs you, for economics."),
+        "fee_pct": {"type": "number", "description": "Payment or marketplace fee in percent, for economics."},
+        "acquisition_cents": integer("Advertising or outreach cost per sale, for economics."),
+        "fixed_monthly_cents": integer("Fixed monthly costs, for economics."),
+        "units_per_month": integer("Planned sales per month, for economics."),
+        "stage": {"type": "string", "enum": ["validate", "offer", "build", "launch", "operate", "grow"]},
+        "note": string("Short note for the stage move."),
+        "offer": string("One-sentence offer, for set_plan."),
+        "next": {"type": "array", "items": {"type": "string"}, "description": "Next actions, for set_plan."},
+        "text": string("Copy to check, for check_copy."),
+        "kind": {"type": "string", "enum": ["spend", "publish", "outreach", "legal", "account", "contract", "price", "refund", "note", "lesson", "work"], "description": "For propose use the first eight; for log use note, lesson or work."},
+        "title": string("Short title, for propose or log."),
+        "detail": string("Details. For publish and outreach put the exact text here; it is checked."),
+        "amount_cents": integer("Money involved in cents, for propose spend."),
+        "visitors": integer("For metric."),
+        "leads": integer("For metric."),
+        "orders": integer("For metric."),
+        "revenue_cents": integer("For metric."),
+        "refunds_cents": integer("For metric."),
+    }, ["action"]),
     fn("ask_user", "Ask the user a question and wait for the answer. Only for decisions that truly belong to the user. Give clear options when you can.", {
         "question": string("The question."),
         "options": {"type": "array", "items": {"type": "string"}, "description": "Possible answers to click."},
@@ -233,7 +267,7 @@ def pick(wanted):
 
 
 EXPLORE_TOOLS = ["read_file", "list_dir", "glob", "grep", "web_search", "web_fetch", "screenshot"]
-GENERAL_EXCLUDE = ["task", "ask_user", "todo_write", "memory", "create_tool", "save_skill"]
+GENERAL_EXCLUDE = ["task", "ask_user", "todo_write", "memory", "create_tool", "save_skill", "venture"]
 
 
 def explore_specs():

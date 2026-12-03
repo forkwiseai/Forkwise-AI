@@ -82,6 +82,7 @@ const Project = named(() => import("./pages/app/Projects"), "Project")
 const Billing = named(() => import("./pages/app/More"), "Billing")
 const Customize = lazy(() => import("./pages/app/Customize"))
 const Automations = lazy(() => import("./pages/app/Automations"))
+const Venture = lazy(() => import("./pages/app/Venture"))
 const Admin = named(() => import("./pages/app/Admin"), "Admin")
 const AppTemplates = named(() => import("./pages/app/More"), "AppTemplates")
 const Design = lazy(() => import("./pages/app/Design"))
@@ -156,6 +157,8 @@ function App() {
           <Route path="studio" element={<Navigate to="/app" replace />} />
           <Route path="studio/:chatId" element={<StudioRedirect />} />
           <Route path="automations" element={<Automations />} />
+          <Route path="venture" element={<Venture />} />
+          <Route path="venture/:ventureId" element={<Venture />} />
           <Route path="customize" element={<Customize />} />
           <Route path="customize/:tab" element={<Customize />} />
           <Route path="c/:chatId" element={<Chat />} />

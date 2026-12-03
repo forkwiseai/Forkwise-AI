@@ -361,6 +361,34 @@ CREATE TABLE IF NOT EXISTS schedules (
     created_at REAL NOT NULL
 );
 CREATE INDEX IF NOT EXISTS schedules_user ON schedules(user_id);
+CREATE TABLE IF NOT EXISTS ventures (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    idea TEXT NOT NULL,
+    currency TEXT NOT NULL DEFAULT 'USD',
+    budget_cents INTEGER NOT NULL DEFAULT 0,
+    stage TEXT NOT NULL DEFAULT 'validate',
+    status TEXT NOT NULL DEFAULT 'active',
+    plan TEXT NOT NULL DEFAULT '{}',
+    schedule_id TEXT NOT NULL DEFAULT '',
+    created_at REAL NOT NULL,
+    updated_at REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ventures_user ON ventures(user_id);
+CREATE TABLE IF NOT EXISTS venture_log (
+    id TEXT PRIMARY KEY,
+    venture_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    title TEXT NOT NULL,
+    detail TEXT NOT NULL DEFAULT '',
+    amount_cents INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'done',
+    created_at REAL NOT NULL,
+    decided_at REAL NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS venture_log_venture ON venture_log(venture_id);
 CREATE TABLE IF NOT EXISTS blog_posts (
     id TEXT PRIMARY KEY,
     slug TEXT NOT NULL UNIQUE,
@@ -756,6 +784,34 @@ MYSQL_TABLES = [
     last_chat VARCHAR(64) NOT NULL DEFAULT '',
     created_at DOUBLE NOT NULL,
     INDEX schedules_user (user_id)
+)""",
+"""CREATE TABLE IF NOT EXISTS ventures (
+    id VARCHAR(64) PRIMARY KEY,
+    user_id VARCHAR(64) NOT NULL,
+    name VARCHAR(255) NOT NULL,
+    idea TEXT NOT NULL,
+    currency VARCHAR(8) NOT NULL DEFAULT 'USD',
+    budget_cents BIGINT NOT NULL DEFAULT 0,
+    stage VARCHAR(16) NOT NULL DEFAULT 'validate',
+    status VARCHAR(16) NOT NULL DEFAULT 'active',
+    plan LONGTEXT NOT NULL,
+    schedule_id VARCHAR(64) NOT NULL DEFAULT '',
+    created_at DOUBLE NOT NULL,
+    updated_at DOUBLE NOT NULL,
+    INDEX ventures_user (user_id)
+)""",
+"""CREATE TABLE IF NOT EXISTS venture_log (
+    id VARCHAR(64) PRIMARY KEY,
+    venture_id VARCHAR(64) NOT NULL,
+    user_id VARCHAR(64) NOT NULL,
+    kind VARCHAR(16) NOT NULL,
+    title VARCHAR(255) NOT NULL,
+    detail LONGTEXT NOT NULL,
+    amount_cents BIGINT NOT NULL DEFAULT 0,
+    status VARCHAR(16) NOT NULL DEFAULT 'done',
+    created_at DOUBLE NOT NULL,
+    decided_at DOUBLE NOT NULL DEFAULT 0,
+    INDEX venture_log_venture (venture_id)
 )""",
 ]
 

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom"
-import { Blocks, BookOpen, Library, GitBranch, Share2, CalendarClock, Check, ChevronDown, ChevronLeft, ChevronRight, Code2, Download, ExternalLink, FolderInput, Link2, FolderKanban, Gauge, LogOut, MessageSquare, Moon, MoreHorizontal, PanelLeftClose, Palette, Pencil, Pin, PinOff, Plus, Search, Settings, ShieldCheck, Sparkles, SquarePen, Sun, Trash2, X, Zap } from "lucide-react"
+import { Rocket, Blocks, BookOpen, Library, GitBranch, Share2, CalendarClock, Check, ChevronDown, ChevronLeft, ChevronRight, Code2, Download, ExternalLink, FolderInput, Link2, FolderKanban, Gauge, LogOut, MessageSquare, Moon, MoreHorizontal, PanelLeftClose, Palette, Pencil, Pin, PinOff, Plus, Search, Settings, ShieldCheck, Sparkles, SquarePen, Sun, Trash2, X, Zap } from "lucide-react"
 import { useStore } from "../lib/store"
 import { api } from "../lib/api"
 import { LogoMark } from "../components/ui/Logo"
@@ -14,6 +14,7 @@ const NAV = [
   { key: "design", label: "Design", icon: Palette, to: "/app/design" },
   { key: "projects", label: "Projects", icon: FolderKanban, to: "/app/projects" },
   { key: "creations", label: "Creations", icon: Library, to: "/app/creations" },
+  { key: "venture", label: "Venture", icon: Rocket, to: "/app/venture" },
   { key: "plugins", label: "Plugins", icon: Blocks, to: "/app/plugins" },
   { key: "automations", label: "Automations", icon: CalendarClock, to: "/app/automations" },
   { key: "customize", label: "Customize", icon: Sparkles, to: "/app/customize" },
@@ -322,6 +323,10 @@ export default function Sidebar({ onCollapse, mobileOpen, onMobileClose }) {
   const groups = useMemo(() => groupChats(shown), [shown])
   const path = location.pathname
   const running = chats.filter((chat) => chat.running).length
+  const [ventureBeta, setVentureBeta] = useState(false)
+  useEffect(() => {
+    api.get("/api/ventures/beta").then((data) => setVentureBeta(!!data.enabled)).catch(() => setVentureBeta(false))
+  }, [])
 
   function newChat() {
     onMobileClose()
@@ -364,7 +369,7 @@ export default function Sidebar({ onCollapse, mobileOpen, onMobileClose }) {
           </button>
         </div>
         <div className="fw-sb-nav">
-          {NAV.map((item) => {
+          {NAV.filter((item) => item.key !== "venture" || ventureBeta).map((item) => {
             const Icon = item.icon
             const active = path.indexOf(item.to) === 0
             return (

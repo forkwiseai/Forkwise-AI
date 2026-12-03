@@ -11,7 +11,7 @@ from pathlib import Path
 import httpx
 from app.agent import library
 from app import db, config
-from app.agent import sandbox, web, specs, mcp, integrations
+from app.agent import sandbox, web, specs, mcp, integrations, venture
 
 TEXT_LIMIT = 40000
 IMAGE_TYPES = [".png", ".jpg", ".jpeg", ".gif", ".webp"]
@@ -873,6 +873,76 @@ async def todo_write(run, args):
     return result("Task list saved (" + str(done) + "/" + str(len(todos)) + " done).", meta={"todos": todos})
 
 
+async def venture_tool(run, args):
+    if not venture.beta_access(run.user):
+        return result("Venture is a private beta and is not switched on for this account.", ok=False)
+    try:
+        return await venture_action(run, args)
+    except ValueError as problem:
+        return result(str(problem), ok=False)
+
+
+async def venture_action(run, args):
+    """Agent side of Forkwise Venture. Agents can read, score, log and PROPOSE; only the owner can approve (see routes/ventures)."""
+    user_id = run.user["id"]
+    action = (args.get("action") or "").strip().lower()
+    if action == "list":
+        rows = db.all_rows("SELECT * FROM ventures WHERE user_id = ? ORDER BY updated_at DESC", (user_id,))
+        if not rows:
+            return result("No ventures yet. Create one with action new.")
+        return result(json.dumps([{"id": row["id"], "name": row["name"], "stage": row["stage"], "status": row["status"]} for row in rows]))
+    if action == "new":
+        row = venture.create(user_id, args.get("name"), args.get("idea"), args.get("audience") or "", args.get("budget_cents") or 0, args.get("currency") or "USD")
+        run.emit("venture", {"id": row["id"], "name": row["name"]})
+        return result("Created venture " + row["id"] + " (" + row["name"] + "). Stage 1: Validate. Do research with evidence, then run score.", meta={"venture": row["id"]})
+    row = venture.find(user_id, args.get("venture"))
+    if row is None:
+        return result("Venture not found. Use action list, or pass the venture id or the start of its name.", ok=False)
+    if action == "show":
+        data = venture.public(row)
+        items = db.all_rows("SELECT * FROM venture_log WHERE venture_id = ? ORDER BY created_at DESC LIMIT 30", (row["id"],))
+        data["recent"] = [venture.public_log(item) for item in items]
+        data["stage_guide"] = venture.stage_info(row["stage"])
+        return result(json.dumps(data, ensure_ascii=False))
+    if action == "score":
+        return result(json.dumps(venture.record_score(row, args.get("scores") or {}, args.get("evidence") or []), ensure_ascii=False))
+    if action == "economics":
+        out = venture.record_economics(row, price=args.get("price_cents"), unit_cost=args.get("unit_cost_cents"), fee_pct=args.get("fee_pct") or 0,
+                                       acquisition=args.get("acquisition_cents") or 0, fixed_monthly=args.get("fixed_monthly_cents") or 0,
+                                       budget=row["budget_cents"], units_per_month=args.get("units_per_month") or 0)
+        return result(json.dumps(out, ensure_ascii=False))
+    if action == "stage":
+        updated = venture.set_stage(row, args.get("stage") or "", args.get("note") or "")
+        return result("Stage is now " + updated["stage"] + ". Gate: " + venture.stage_info(updated["stage"])["gate"])
+    if action == "set_plan":
+        plan = venture.get_plan(row)
+        for key in ("offer", "audience"):
+            if args.get(key):
+                plan[key] = str(args[key])[:600]
+        if isinstance(args.get("next"), list):
+            plan["next"] = [str(item)[:200] for item in args["next"]][:10]
+        venture.save_plan(row, plan)
+        return result("Plan saved.")
+    if action == "check_copy":
+        return result(json.dumps(venture.check_copy(args.get("text") or ""), ensure_ascii=False))
+    if action == "propose":
+        item_id = venture.propose(row, args.get("kind") or "", args.get("title") or "", args.get("detail") or "", args.get("amount_cents") or 0)
+        run.emit("venture", {"id": row["id"], "request": item_id})
+        return result("Sent to the owner as request " + item_id + ". It is NOT approved. Do not act on it until the owner approves; carry on with other work.", meta={"request": item_id})
+    if action == "log":
+        kind = args.get("kind") if args.get("kind") in ("note", "lesson", "work") else "note"
+        venture.add_log(row["id"], user_id, kind, args.get("title") or "Note", args.get("detail") or "")
+        return result("Logged.")
+    if action == "metric":
+        values = {key: args.get(key) for key in ("visitors", "leads", "orders", "revenue_cents", "refunds_cents") if args.get(key) is not None}
+        venture.record_metric(row, values, args.get("note") or "")
+        return result("Numbers recorded.")
+    if action == "report":
+        data = venture.report(row)
+        return result(venture.report_text(data) + "\n\n" + json.dumps(data, ensure_ascii=False))
+    return result("Unknown venture action. Use: list, new, show, score, economics, stage, set_plan, check_copy, propose, log, metric, report.", ok=False)
+
+
 async def memory(run, args):
     action = args.get("action") or "list"
     user_id = run.user["id"]
@@ -1401,6 +1471,8 @@ async def mcp_specs(user_id):
 def needs_approval(name, args):
     if name in specs.READ_ONLY:
         return False
+    if name == "venture":
+        return False
     if name == "github" and args.get("action") in integrations.GITHUB_READ:
         return False
     if name == "gmail" and args.get("action") in ["search", "read", "labels"]:
@@ -1474,6 +1546,8 @@ async def execute(run, name, args, call_id):
             return await todo_write(run, args)
         if name == "memory":
             return await memory(run, args)
+        if name == "venture":
+            return await venture_tool(run, args)
         if name == "ask_user":
             return await ask_user(run, args, call_id)
         if name == "show_file":

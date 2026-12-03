@@ -57,13 +57,18 @@ def find(name):
 
 def public():
     result = []
-    for item in SKILLS:
+    for item in listed():
         result.append({"name": item["name"], "title": item["title"], "category": item["category"], "description": item["description"], "builtin": True})
     return result
 
 
+def listed():
+    from app.agent import venture
+    return [item for item in SKILLS if item["name"] != "venture" or venture.beta_listed()]
+
+
 def prompt_lines():
     lines = []
-    for item in SKILLS:
+    for item in listed():
         lines.append("- " + item["name"] + ": " + item["description"])
     return lines

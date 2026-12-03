@@ -5,7 +5,7 @@ import time
 import traceback
 from app import db, config, pricing, plans
 from app.agent import weblint, verifier, toolcatalog, budget, capability, claims, engine, codecheck, agents, advisor
-from app.agent import llm, tools, specs, prompt, checkpoints, sandbox, integrations, local, leaks
+from app.agent import llm, tools, specs, prompt, checkpoints, sandbox, integrations, local, leaks, venture
 
 RUNS = {}
 ACTIVE = {}
@@ -276,7 +276,7 @@ async def refresh_tools(run):
     if run.mode == "plan":
         found = specs.plan_specs()
     else:
-        found = list(specs.BUILTIN)
+        found = [spec for spec in specs.BUILTIN if spec["function"]["name"] != "venture" or venture.beta_access(run.user)]
     if run.mode != "plan":
         for spec in tools.custom_specs(run.user["id"]):
             found.append(spec)
