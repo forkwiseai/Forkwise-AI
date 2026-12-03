@@ -12,6 +12,35 @@ video plus its full source. Aim for the quality of a studio explainer or a good 
 
 Two engines: Forkwise Motion (HTML scenes below) for characters, web pages, screen recordings and Persian or Arabic text; Forkwise Draw (see "Forkwise Draw" further down) for designed motion graphics, data stories and long explainers. Pick one per video.
 
+## 0. Rules the render enforces
+`video` action `render` runs `video` action `lint` first and **refuses to start** if any of these is broken.
+Run `lint` yourself whenever you like; it takes a second and costs nothing.
+
+1. **One scene is one shot.** Hard limit 20 s. An 8 minute video is 60-120 scenes, a 20 minute one 150-300.
+   Six long scenes is not a video, it is six slides.
+2. **Write the dialogue in the project's `language`.** Persian voices cannot read English text and the
+   other way round. The lint compares the script of every line against `language`.
+3. **About 2.5 words of speech per second of video.** 480 s of video needs roughly 1,200 words of script.
+   Under 0.5 words/second the render is refused: the video would be mostly silence.
+4. **Every scene animates.** At least one of `FW.tween FW.keys FW.fromTo FW.stagger FW.onFrame FW.camera
+   FW.draw FW.trim FW.typewriter FW.count FW.particles` per scene. A frozen shot needs `"static": true`
+   in that scene, and you should almost never want it.
+5. **Never write your own animation helpers.** No `window.MyAssets = {sky, hills, character, ...}`, no
+   `function FW_sky()`. Only `FW.*` is driven by the render clock; a home-made copy renders nothing, or
+   renders the same frame 14,400 times. `assets/*.js` is for your own SVG art, colours and constants only.
+6. **Only real `FW.*` names.** The lint knows the engine's actual API and rejects invented ones.
+7. **No scene with no lines running longer than 10 s**, unique `id`s, no file loaded from the internet,
+   no scene file on disk that `project.json` never uses.
+
+8. **No real-time timers.** `setTimeout`, `setInterval` and `requestAnimationFrame` never fire at the right
+   moment in a render, so what they draw is blank. CSS animations and `@keyframes` also run on the browser's
+   clock and are only warned about. Draw from the time (`FW.onFrame`, `FW.tween`, `FW.keys`).
+9. **Every music and sound file must exist.** `fw:whoosh`, `fw:ding` and the other `fw:` sounds are built in;
+   a track like `assets/music/one.mp3` must really be in the project. Do not list music you do not have.
+
+If the lint flags something that is genuinely right for this project, render with `--no-lint` and tell the
+user why. That should be rare.
+
 ## 1. Ask first (one ask_user, with sensible defaults offered)
 - Where it goes and how long: YouTube (16:9, 2-20 min), Reels/TikTok/Shorts (9:16, 15-90 s), feed (1:1 or 4:5).
 - What it is: story, ad, explainer, tutorial, kids' video. The message or plot in one sentence.
@@ -25,6 +54,17 @@ Write the script in `video/project.json` (run `video` action `new` first). One s
 2-8 s for ads and reels, 4-15 s for stories and YouTube. Never more than 20 s in one scene; split it.
 An 8 minute video is about 60-120 scenes, 20 minutes about 150-300. For long videos make chapters
 (`"chapter"` on the first scene of each part); they become YouTube chapters.
+
+Do the arithmetic before you write a single scene file, because it decides how much work there is:
+
+| Asked for | Script to write | Scenes |
+|---|---|---|
+| 60 s reel | ~150 words | 10-20 |
+| 8 min YouTube | ~1,200 words | 60-120 |
+| 20 min YouTube | ~3,000 words | 150-300 |
+
+Write the whole script first, as prose, then cut it into scenes. Writing six empty scenes and hoping the
+visuals fill 8 minutes does not work: it renders as a silent slideshow and the lint will refuse it.
 
 Use `todo_write`: one item per chapter or group of scenes, plus storyboard, draft, final and checking.
 
@@ -68,7 +108,11 @@ Run `video` action `voice`. It returns exact line and word timings; inside a sce
 
 Each scene is a full HTML page sized to the video (1920x1080 for 16:9). Shared code goes in
 `assets/world.js` and `assets/style.css` (load with `<script src="../assets/world.js">`) so characters,
-colours and sets look the same in every scene. `FW.scene.data` holds the scene's `data` from project.json,
+colours and sets look the same in every scene. Put **only** your own SVG art (functions that return an
+element), colours and constants there. Never re-create what FW already does: `FW.sky`, `FW.clouds`,
+`FW.hills`, `FW.ground`, `FW.grass`, `FW.tree`, `FW.house`, `FW.stars`, `FW.character`, `FW.camera` and
+the rest are already loaded in every scene, and only they are driven by the render clock.
+`scenes/01-opening.html` from `video new` is a working example of the shape to copy. `FW.scene.data` holds the scene's `data` from project.json,
 so one scene file can serve many scenes.
 
 ```html
@@ -123,6 +167,10 @@ FW.camera("#stage", [{ t: 0, zoom: 1 }, { t: FW.duration, x: 60, zoom: 1.1 }])
 - The page must not fetch from the internet. Put images, lottie files and sounds in `assets/`.
 
 ## 4. The craft (what makes it look professional)
+- **Motion lasts the whole shot, not the first second.** The commonest failure is an entrance animation
+  followed by four seconds of a still picture. Give every shot one move that runs end to end: a camera
+  push that never stops, a bar or line that keeps growing, a counter still counting, drifting clouds or
+  particles, a character breathing. Then put the entrances on top of that.
 - Something always moves: a slow camera push or drift in every shot, idle breathing, clouds, particles. Never a frozen frame.
 - Ease everything (no `linear` except for constant motion). Anticipation before big moves, overshoot (`outBack`) on arrivals, stagger groups (0.05-0.12 s).
 - Staging: one clear focus per moment; dim or blur the rest. Characters face what they look at.
@@ -134,6 +182,9 @@ FW.camera("#stage", [{ t: 0, zoom: 1 }, { t: FW.duration, x: 60, zoom: 1.1 }])
 - Sound: voice clear, music low, effects on real actions. Silence is fine for a beat before a big moment.
 
 ## 5. Check, show, render
+0. `video` action `lint`: the fast static check (section 0). Do this as soon as project.json and the scenes
+   exist, before voices and before any render. It catches dead air, missing animation and home-made helpers
+   in a second, instead of after a nine-minute render.
 1. `video` action `storyboard`: one frame of every scene; the user sees it. Fix obvious problems, then ask the user
    (ask_user) to approve the story and look, or what to change. Do not do the final render before this, unless the user said to just go.
 2. `video` action `preview` with `scene` and `times` while you build: look at the frames. Fix overlaps, empty areas, edges showing, unreadable text, JS errors.

@@ -997,6 +997,10 @@ async def video_tool(run, args):
     if not (folder / "project.json").exists():
         return result("There is no " + rel + "/project.json. Run video with action new first.", ok=False)
     stamp = str(int(time.time() * 1000))
+    if action in ("lint", "check"):
+        ok, log = await video.run_engine(run, folder, ["lint", "."], 300)
+        return result(short(log, 12000) + ("" if ok else
+                      "\n\nFix these before rendering: a render runs the same check first and will refuse to start."), ok=ok)
     if action == "voice":
         ok, log = await video.run_engine(run, folder, ["voice", "."], 900)
         return result(short(log, 12000), ok=ok)
@@ -1037,6 +1041,10 @@ async def video_tool(run, args):
         ok, log = await video.run_engine(run, folder, argv, 5400)
         video_path = folder / output
         if not video_path.exists():
+            if "Refusing to render" in (log or ""):
+                return result("The render did not start: the project check found errors.\n\n" + short(log, 10000)
+                              + "\n\nFix the scenes and project.json, then render again. Nothing was rendered, "
+                                "so nothing is lost.", ok=False)
             return result("The render failed:\n" + short(log, 10000), ok=False)
         meta = {"file": rel + "/" + output, "size": video_path.stat().st_size, "kind": "video", "caption": "Draft preview" if draft else ""}
         sheet = folder / (str(Path(output).with_suffix("")) + "-sheet.png")

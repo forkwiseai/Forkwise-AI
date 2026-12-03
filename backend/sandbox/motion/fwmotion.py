@@ -992,6 +992,12 @@ To change the video, edit these files and ask Forkwise to render it again.
 
 
 def command_render(args):
+    if not getattr(args, "no_lint", False):
+        problems = lint_project(args.project)
+        if print_lint(problems, "Project check (before rendering)"):
+            print("Refusing to render: fix the errors above first. They would cost a long render and give a broken video.")
+            print("If one of them is wrong for this project, render again with --no-lint and say why.")
+            sys.exit(1)
     project = Project(args.project)
     started = time.time()
     timing = ensure_timing(project)
@@ -1284,14 +1290,240 @@ def command_check(args):
     print("Contact sheet: %s (%d frames in order)" % (args.output, len(files)))
 
 
+# ------------------------------------------------------------------ lint (runs before every render)
+
+ARABIC = re.compile(r"[؀-ۿݐ-ݿﭐ-﷿ﹰ-﻿]")
+LATIN = re.compile(r"[A-Za-z]")
+RTL_LANGS = ("fa", "ar", "ur", "ps", "he", "ckb")
+# Calls that actually move something. A scene with none of these is a still frame.
+MOVES = ("tween", "keys", "fromTo", "from", "to", "set", "stagger", "onFrame", "camera",
+         "draw", "trim", "typewriter", "count", "particles", "split", "clip", "sequence", "puppet")
+MAX_SCENE = 20.0
+
+
+def fw_api():
+    """Every name the engine really puts on FW, read from the shipped JS so this never drifts."""
+    names = set()
+    here = Path(__file__).resolve().parent
+    for js in sorted(here.glob("*.js")):
+        try:
+            text = js.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+        names |= set(re.findall(r"\bFW\.([A-Za-z_][A-Za-z0-9_]*)\s*=", text))
+        for block in re.findall(r"Object\.assign\(\s*FW\s*,\s*\{(.*?)\n\s*\}\)", text, re.S):
+            names |= set(re.findall(r"^\s*([A-Za-z_][A-Za-z0-9_]*)\s*[:(]", block, re.M))
+        for block in re.findall(r"defineProperty\(\s*FW\s*,\s*\"([A-Za-z_][A-Za-z0-9_]*)\"", text):
+            names.add(block)
+    # always-present reading surface
+    names |= {"scene", "lines", "words", "duration", "t", "width", "height", "fps", "ease",
+              "progress", "language", "index", "data"}
+    return names
+
+
+def script_of(text):
+    return "rtl" if len(ARABIC.findall(text)) > len(LATIN.findall(text)) else "ltr"
+
+
+def shadowing(text, api):
+    """Names in a project file that reimplement FW instead of using it. Shared art helpers
+    (a function that returns an SVG) are fine; a second copy of sky/hills/character is not."""
+    found = []
+    for name in sorted(set(re.findall(r"function\s+FW_([A-Za-z0-9_]*)", text))):
+        if name and name.lower() in api:
+            found.append(("FW_" + name, "FW." + name + " already does this"))
+    for match in re.finditer(r"window\.([A-Za-z_][A-Za-z0-9_]*)\s*=\s*\{(.*?)\n?\s*\}", text, re.S):
+        holder, block = match.group(1), match.group(2)
+        if holder in ("FW", "FW_SCENE"):
+            continue
+        keys = {k for k in re.findall(r"([A-Za-z_][A-Za-z0-9_]*)\s*:", block)}
+        clash = sorted(k for k in keys if k.lower() in api)
+        if len(clash) >= 2:
+            found.append(("window." + holder, "it re-does FW." + ", FW.".join(clash)))
+    return found
+
+
+def lint_project(folder):
+    """Static check of a project before anything is rendered. Returns a list of
+    {level, where, what, fix}. level is 'error' (render is refused) or 'warn'."""
+    out = []
+    def bad(where, what, fix):
+        out.append({"level": "error", "where": where, "what": what, "fix": fix})
+    def note(where, what, fix):
+        out.append({"level": "warn", "where": where, "what": what, "fix": fix})
+
+    project = Project(folder)
+    root = project.dir
+    data = project.data
+    language = (project.language or "en").split("-")[0].lower()
+    want = "rtl" if language in RTL_LANGS else "ltr"
+    api = fw_api()
+    lower_api = {name.lower() for name in api}
+    voices = data.get("voices") or {}
+
+    # --- project.json ------------------------------------------------
+    total = 0.0
+    spoken = 0
+    referenced = set()
+    for index, scene in enumerate(project.scenes):
+        where = "scene %d (%s)" % (index + 1, scene.get("file"))
+        referenced.add(str(scene.get("file") or "").replace("\\", "/"))
+        lines = scene.get("lines") or []
+        said = sum(len(str(line.get("text") or "").split()) for line in lines)
+        spoken += said
+        declared = scene.get("duration")
+        length = float(declared) if isinstance(declared, (int, float)) else max(4.0, said / 2.4 + 1.0)
+        total += length
+
+        if isinstance(declared, (int, float)) and float(declared) > MAX_SCENE:
+            bad(where, "lasts %.0f s; one scene is one shot or one idea" % float(declared),
+                "Split it into scenes of 4-15 s. An 8 minute video is 60-120 scenes, not 6.")
+        if not lines and length > 10 and not scene.get("static"):
+            bad(where, "no lines and %.0f s long: that is %.0f s of silence on one shot" % (length, length),
+                'Give it lines, or shorten it, or set "static": true if the silence is deliberate.')
+        for line in lines:
+            who = line.get("who") or "narrator"
+            if who not in voices:
+                bad(where, 'speaker "%s" is not in "voices"' % who,
+                    'Add "%s" to "voices" in project.json, or use one of: %s.' % (who, ", ".join(sorted(voices)) or "none defined"))
+            text = str(line.get("text") or "")
+            if text.strip() and script_of(text) != want:
+                bad(where, '"language" is "%s" but this line is written in the other script: %s'
+                    % (project.language, text[:60]),
+                    "The voices for %s cannot read it. Write the dialogue in %s, or change \"language\"."
+                    % (project.language, project.language))
+
+    if spoken and total > 30:
+        rate = spoken / total
+        if rate < 0.5:
+            bad("project.json", "%d words of dialogue over %.0f s (%.2f words/second)" % (spoken, total, rate),
+                "Normal narration is about 2.5 words/second. Write the script the video actually needs, "
+                "or cut the length. As it stands most of the video is silence.")
+        elif rate < 1.2:
+            note("project.json", "%.2f words/second is sparse (normal is about 2.5)" % rate,
+                 "Check that the long gaps are deliberate.")
+
+    # --- scene files -------------------------------------------------
+    scenes_dir = root / "scenes"
+    on_disk = {("scenes/" + p.name) for p in scenes_dir.glob("*.html")} if scenes_dir.is_dir() else set()
+    for orphan in sorted(on_disk - referenced):
+        note(orphan, "on disk but not used by project.json", "Add it to \"scenes\" or delete the file.")
+
+    for index, scene in enumerate(project.scenes):
+        rel = str(scene.get("file") or "")
+        where = "scene %d (%s)" % (index + 1, rel)
+        path = root / rel
+        if not path.exists():
+            bad(where, "file is missing", "Write " + rel + " or remove the scene from project.json.")
+            continue
+        html = path.read_text(encoding="utf-8", errors="ignore")
+
+        used = set(re.findall(r"\bFW\.([A-Za-z_][A-Za-z0-9_]*)", html))
+        for name in sorted(used - api):
+            bad(where, "calls FW.%s, which does not exist" % name,
+                "Use the real helpers: " + ", ".join("FW." + n for n in sorted(api)[:14]) + " ... (see the video-making skill).")
+
+        if not (used & set(MOVES)) and not scene.get("static"):
+            bad(where, "nothing in it animates",
+                "Every shot moves. Add at least a camera drift (FW.camera) and one FW.tween / FW.keys / "
+                'FW.fromTo, or set "static": true if a frozen frame is really what you want.')
+
+        for own, why in shadowing(html, lower_api):
+            bad(where, "defines %s: %s" % (own, why),
+                "Call FW directly from the scene. Only FW is driven by the render clock, so a home-made "
+                "copy renders nothing or renders the same frame every time.")
+
+        if re.search(r"\b(setTimeout|setInterval|requestAnimationFrame)\s*\(", html):
+            bad(where, "uses setTimeout, setInterval or requestAnimationFrame",
+                "The renderer sets the clock for each frame; a real-time timer never fires at the right moment, so the "
+                "element stays blank in the video. Draw from the time with FW.onFrame(t => ...) or FW.tween / FW.keys.")
+        if re.search(r"@keyframes|[^-\w]animation\s*:", html):
+            note(where, "uses a CSS animation",
+                 "CSS animations run on the browser's own clock and stay frozen or jump in the render. Use FW.tween / FW.keys.")
+
+        ids = re.findall(r'\bid\s*=\s*"([^"]+)"', html)
+        for duplicate in sorted({i for i in ids if ids.count(i) > 1}):
+            bad(where, 'id "%s" is used more than once' % duplicate,
+                "Ids must be unique on a page or FW.tween and getElementById hit the wrong element.")
+
+        for ref in re.findall(r'<script[^>]+src\s*=\s*"([^"]+)"', html):
+            if ref.startswith(("http:", "https:", "//", "/_fw/")):
+                if ref.startswith(("http", "//")):
+                    bad(where, "loads %s from the internet" % ref,
+                        "The page must not fetch anything. Put the file in assets/ and load it from there.")
+                continue
+            if not (path.parent / ref).resolve().exists():
+                bad(where, "loads %s, which does not exist" % ref,
+                    "Create the file or fix the path (scenes/ is one level below the project folder).")
+
+    # --- music and sound files ---------------------------------------
+    scene_count = len(project.scenes)
+    for number, track in enumerate(data.get("music") or []):
+        ref = str((track or {}).get("file") or "")
+        where = "music %d (%s)" % (number + 1, ref)
+        if ref and not ref.startswith("fw:") and not (root / ref).exists():
+            bad(where, "file is missing",
+                "Put the audio file there, or remove the entry. The renderer cannot invent music; use a track the user gave you or none.")
+        last = (track or {}).get("end_scene")
+        if isinstance(last, int) and last > scene_count:
+            note(where, "ends at scene %d but the project has %d scenes" % (last, scene_count), "Fix start_scene and end_scene.")
+    for index, scene in enumerate(project.scenes):
+        for effect in scene.get("sfx") or []:
+            ref = str((effect or {}).get("file") or "")
+            if ref and not ref.startswith("fw:") and not (root / ref).exists():
+                bad("scene %d sfx (%s)" % (index + 1, ref), "file is missing", "Use a built-in fw: sound or add the file.")
+
+    # --- shared helper files ----------------------------------------
+    for js in sorted((root / "assets").glob("*.js")) if (root / "assets").is_dir() else []:
+        text = js.read_text(encoding="utf-8", errors="ignore")
+        rel = "assets/" + js.name
+        for own, why in shadowing(text, lower_api):
+            bad(rel, "defines %s: %s" % (own, why),
+                "Delete it and call FW.* from the scenes. Keep assets/*.js for your own SVG art (a function "
+                "that returns an element), shared colours and constants - those are welcome.")
+        for name in sorted(set(re.findall(r"\bFW\.([A-Za-z_][A-Za-z0-9_]*)", text)) - api):
+            bad(rel, "calls FW.%s, which does not exist" % name, "Check the helper names in the video-making skill.")
+
+    # --- stray folders ------------------------------------------------
+    for extra in sorted(root.glob("*/assets")):
+        if extra.resolve() != (root / "assets").resolve():
+            note(str(extra.relative_to(root)), "a second assets folder",
+                 "Keep one assets/ next to project.json; scenes load it as ../assets/.")
+
+    return out
+
+
+def print_lint(problems, title="Project check"):
+    errors = [p for p in problems if p["level"] == "error"]
+    warns = [p for p in problems if p["level"] == "warn"]
+    print("%s: %d error(s), %d warning(s)" % (title, len(errors), len(warns)))
+    for item in errors + warns:
+        print("  %-5s %s" % ("ERROR" if item["level"] == "error" else "warn", item["where"]))
+        print("        %s" % item["what"])
+        print("        fix: %s" % item["fix"])
+    return len(errors)
+
+
+def command_lint(args):
+    problems = lint_project(args.project)
+    count = print_lint(problems)
+    if not problems:
+        print("Nothing to fix. The project is ready to render.")
+    if count:
+        sys.exit(1)
+
+
 EXAMPLE_SCENE = """<!doctype html>
 <html lang="{lang}" dir="{dir}">
 <head>
 <meta charset="utf-8">
 <style>
-  #stage {{ position: absolute; inset: 0; overflow: hidden; background: #0f1020; }}
-  .layer {{ position: absolute; inset: 0; }}
-  h1 {{ position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: white; font-size: 120px; font-weight: 800; }}
+  #stage {{ position: absolute; inset: 0; overflow: hidden; background: #07090a; }}
+  .layer {{ position: absolute; inset: -200px; }}
+  #title {{ position: absolute; left: 120px; top: 440px; margin: 0; color: #f4f4f0;
+            font-size: 96px; font-weight: 700; letter-spacing: -0.03em; }}
+  #sub {{ position: absolute; left: 124px; top: 580px; margin: 0; color: #9aa09c; font-size: 36px; }}
+  #bar {{ position: absolute; left: 124px; top: 548px; width: 0; height: 4px; background: #4ade80; }}
 </style>
 </head>
 <body>
@@ -1299,12 +1531,34 @@ EXAMPLE_SCENE = """<!doctype html>
   <div class="layer" data-depth="0.2" id="sky"></div>
   <div class="layer" data-depth="1" id="world"></div>
   <h1 id="title">{title}</h1>
+  <div id="bar"></div>
+  <p id="sub">{sub}</p>
 </div>
 <script>
-  // Everything is driven by time. Use FW.tween / FW.keys / FW.onFrame (see the video skill).
-  FW.sky("#sky", {{ time: "sunset" }})
-  FW.fromTo("#title", {{ opacity: 0, y: 60, blur: 12 }}, {{ opacity: 1, y: 0, blur: 0 }}, 0.3, 0.9, "outQuart")
-  FW.camera("#stage", [{{ t: 0, zoom: 1.1 }}, {{ t: FW.duration, zoom: 1 }}])
+  // This file is the pattern to copy. Three rules it follows:
+  //
+  // 1. Everything is a function of time. Never CSS animations, never setTimeout: the renderer
+  //    draws frame N by setting the clock to N/fps, so only FW.* is in sync with the voices.
+  // 2. Something moves in every second of the shot, not just at the start. The camera drifts for
+  //    the whole scene; the accent bar keeps growing; the background never sits still.
+  // 3. Entrances are staggered and eased. Nothing appears all at once, nothing moves linearly.
+
+  FW.sky("#sky", {{ time: "night" }})
+  FW.stars("#sky", {{ count: 60 }})
+
+  // text: staggered, eased, slightly offset in time so the eye lands on the title first
+  FW.fromTo("#title", {{ opacity: 0, y: 48, blur: 10 }}, {{ opacity: 1, y: 0, blur: 0 }}, 0.25, 0.9, "outQuart")
+  FW.fromTo("#sub", {{ opacity: 0, y: 28 }}, {{ opacity: 1, y: 0 }}, 0.55, 0.8, "outQuart")
+
+  // a graphic that keeps moving for the whole shot, not a one-second entrance
+  FW.fromTo("#bar", {{ width: 0 }}, {{ width: 420 }}, 0.4, FW.duration - 0.6, "inOutSine")
+
+  // a slow push that never stops: this is what stops a shot looking like a slide
+  FW.camera("#stage", [{{ t: 0, zoom: 1.06, x: -18 }}, {{ t: FW.duration, zoom: 1, x: 0 }}])
+
+  // If this scene has voice lines, start actions on the word they belong to:
+  //   const line = FW.lines[0]
+  //   if (line) FW.fromTo("#sub", {{ scale: 1 }}, {{ scale: 1.04 }}, line.start, 0.3, "outBack")
 </script>
 </body>
 </html>
@@ -1328,8 +1582,14 @@ def command_init(args):
         (folder / "project.json").write_text(json.dumps(project, ensure_ascii=False, indent=2), encoding="utf-8")
     scene = folder / "scenes" / "01-opening.html"
     if not scene.exists():
-        scene.write_text(EXAMPLE_SCENE.format(lang=args.language, dir="rtl" if rtl else "ltr", title="عنوان" if rtl else "Title"), encoding="utf-8")
+        scene.write_text(EXAMPLE_SCENE.format(
+            lang=args.language, dir="rtl" if rtl else "ltr",
+            title="عنوان" if rtl else "Title",
+            sub="زیرنویس" if rtl else "One line under it"), encoding="utf-8")
     print("Project ready in " + str(folder) + ". Edit project.json and the scene files.")
+    print("scenes/01-opening.html is a working example: copy its shape (FW.* only, movement across the whole "
+          "shot, staggered eased entrances, a camera that never stops).")
+    print("Run `fwmotion.py lint .` whenever you like; a render runs it first and refuses to start if it fails.")
 
 
 
@@ -1438,10 +1698,13 @@ def main():
     p = sub.add_parser("board")
     p.add_argument("project")
     p.add_argument("-o", "--output", required=True)
+    p = sub.add_parser("lint")
+    p.add_argument("project")
     p = sub.add_parser("render")
     p.add_argument("project")
     p.add_argument("-o", "--output", required=True)
     p.add_argument("--draft", action="store_true")
+    p.add_argument("--no-lint", action="store_true", dest="no_lint")
     p.add_argument("--scenes", default="")
     p.add_argument("--workers", type=int, default=default_workers())
     p = sub.add_parser("scenes")
@@ -1474,7 +1737,7 @@ def main():
     p = sub.add_parser("doctor")
     p.add_argument("--quick", action="store_true", help="skip starting the browser")
     args = parser.parse_args()
-    {"doctor": command_doctor, "init": command_init, "voice": command_voice, "still": command_still, "board": command_board, "render": command_render, "check": command_check, "scenes": command_scenes, "transcribe": command_transcribe, "cuts": command_cuts, "proxies": command_proxies, "beats": command_beats}[args.command](args)
+    {"doctor": command_doctor, "init": command_init, "voice": command_voice, "still": command_still, "board": command_board, "render": command_render, "lint": command_lint, "check": command_check, "scenes": command_scenes, "transcribe": command_transcribe, "cuts": command_cuts, "proxies": command_proxies, "beats": command_beats}[args.command](args)
 
 
 if __name__ == "__main__":

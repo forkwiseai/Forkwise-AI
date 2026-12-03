@@ -316,6 +316,18 @@
       const layers = root.querySelectorAll(":scope > [data-depth]")
       const targets = layers.length ? layers : [root]
       for (const layer of targets) {
+        if (layer !== root && !layer.__fwBox) {
+          // A depth layer written as a plain block has no size and sits in the page flow, so the camera
+          // scales and shifts an empty box and everything inside it drifts off screen. Give it the stage's box.
+          layer.__fwBox = true
+          if (getComputedStyle(layer).position === "static") {
+            layer.style.position = "absolute"
+            layer.style.left = "0px"
+            layer.style.top = "0px"
+            if (!layer.style.width) layer.style.width = "100%"
+            if (!layer.style.height) layer.style.height = "100%"
+          }
+        }
         const depth = layer === root ? 1 : parseFloat(layer.getAttribute("data-depth"))
         const zoom = 1 + (now.zoom - 1) * depth
         const x = (-now.x + sx) * depth, y = (-now.y + sy) * depth
