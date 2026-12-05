@@ -455,6 +455,14 @@
       const open = Math.max(ex.open, talking)
       mouth.setAttribute("d", mouthPath(hr * (0.42 + ex.smile * 0.08), open, ex.smile * (1 - talking * 0.4)))
     })
+    // every action takes a time in seconds or a spoken word: sara.wave("hello").walk("ran:end", 2, { to: 1400 })
+    for (const name of ["at", "move", "face", "pose", "walk", "run", "talk", "expression", "look", "wave", "jump", "blink"]) {
+      const plain = c[name]
+      c[name] = (t, ...rest) => {
+        if (name === "talk" && typeof rest[0] === "string") rest[0] = FW.time(rest[0])
+        return plain(FW.time(t), ...rest)
+      }
+    }
     return c
   }
 })()

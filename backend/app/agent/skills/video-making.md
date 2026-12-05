@@ -78,11 +78,11 @@ Use `todo_write`: one item per chapter or group of scenes, plus storyboard, draf
     "ali":  {"voice": "fa-IR-FaridNeural", "rate": "+10%", "pitch": "+45Hz"}
   },
   "transition": {"type": "fade", "duration": 0.4},
-  "captions": {"style": "pop", "accent": "#ffd400"},
+  "captions": {"style": "reveal", "accent": "#ffd400"},
   "music": [{"file": "assets/music.mp3", "volume": 0.2, "start_scene": 2}],
   "scenes": [
     {"file": "scenes/01-morning.html", "chapter": "Morning",
-     "lines": [{"who": "narrator", "text": "One sunny morning, Sara took her red kite outside."}],
+     "lines": [{"who": "narrator", "text": "One sunny morning, Sara took her *red kite* outside."}],
      "sfx": [{"file": "fw:whoosh", "at": 1.2}]},
     {"file": "scenes/02-title.html", "duration": 3.2, "transition": {"type": "circleopen", "duration": 0.6}},
     {"file": "scenes/03-friends.html", "data": {"mood": "happy"},
@@ -141,6 +141,15 @@ FW.camera("#stage", [{ t: 0, zoom: 1 }, { t: FW.duration, x: 60, zoom: 1.1 }])
 - Eases: `linear in out inOut outQuart inOutQuart outExpo inOutExpo inOutSine outBack inBack inOutBack outElastic outBounce smooth snappy anticipate springy soft`, `FW.ease.bezier(a,b,c,d)`, `FW.ease.spring(stiffness, damping)`.
 - `FW.stagger(elements, at, gap, (el, at, i) => FW.fromTo(el, …, at, …))`
 - `FW.camera(stage, [{t, x, y, zoom, rotate, shake, ease}])` — children with `data-depth` get parallax (0 far … 1 normal … 1.5 foreground). Make layers bigger than the frame (`inset:-200px`) so moves never show edges.
+- **Word cues.** Every time in FW (`at`, keys `t`, camera `t`, character actions) also takes spoken words: `"nobody"` = the moment it is said,
+  `"two people:end"` = when it ends, `"one@2"` = its 2nd time, `"survived+0.3"` / `"real number-0.2"` = offset. `FW.at("words")` returns the second;
+  `FW.on("words", t => …)` runs code with it; `FW.keywords()` lists the words written as `*word*` in project.json. The lint refuses a cue
+  on words the scene does not say, so cues never silently miss.
+- Shots on cue: `FW.focus(target, at, {zoom, fill: 0.55, dur: 0.8, hold, ease})` flies the camera to an element, several elements, or `{x, y, w, h}`
+  ("only two survived" → `FW.focus([a, b], "two")`); `FW.wide(at, dur)` back to the full frame; `FW.push(at, dur, 1.1)` a slow push on top of
+  everything; `FW.shake(at, dur, amount)` an impact. Keep titles that must not move outside `#stage`.
+- Entrances on cue: `FW.enter(el(s), at, "pop"|"slam"|"stamp"|"rise"|"drop"|"left"|"right"|"blur"|"zoom"|"flip"|"glow"|"fade", dur, gap)`,
+  `FW.exit(el, at, kind, dur)`. Several elements stagger by `gap`.
 - `FW.onFrame(t => …)` for anything custom: canvas drawing, three.js (`renderer.render` each frame), lottie (`anim.goToAndStop(t*1000, false)`).
 - Text: `FW.split(el, "words"|"chars"|"lines")` (Persian/Arabic: words only), `FW.typewriter(el, at, perSecond)`, `FW.count(el, from, to, at, dur, {suffix, persian})`.
 - Drawing: `FW.draw(path, at, dur)`, `FW.particles(canvas, {kind: snow|confetti|sparkle|dust|bubbles|rain|leaves|stars, count, colors})`, `FW.wiggle(t, freq, amount, seed)`, `FW.noise`, `FW.random(i, seed)`, `FW.el(tag, attrs, parent)`.
@@ -167,6 +176,24 @@ FW.camera("#stage", [{ t: 0, zoom: 1 }, { t: FW.duration, x: 60, zoom: 1.1 }])
 - The page must not fetch from the internet. Put images, lottie files and sounds in `assets/`.
 
 ## 4. The craft (what makes it look professional)
+### Direct on the words (the short-form look)
+The videos that hold people are not complex drawings. Every 1-2 seconds something new happens on screen **exactly on the word
+that names it**: "almost *nobody* noticed" → the crowd pops in on "nobody"; "the real number" → 0% counts up to 23%; "only *two*
+survived" → the others fade and the camera flies to the two; "you say *no*" → NO slams in and the frame shakes.
+1. Write the script first and mark the words that carry a picture with `*stars*` in project.json lines. The voice reads them
+   normally; the captions colour them; `FW.keywords()` gives their times.
+2. Give each starred word a move: `FW.enter`, `FW.focus`, `FW.count`, `FW.shake`, a character action, a background change.
+   Never put moves on fixed seconds when a word says what happens.
+3. One idea per shot of 2-6 s for Reels/Shorts. A new shot (cut or `flash`) when the subject changes.
+4. A persistent HUD keeps people oriented: project.json `"hud": {"file": "scenes/hud.html"}` is laid over every scene. In it,
+   `<b data-hud="age"></b>` shows that scene's value and `<b data-hud-count="money"></b>` counts from the previous scene's number
+   (going down turns red). Each scene sets `"hud": {"age": "AGE 24", "money": "$6,380"}`; values carry forward; `"hud": false` hides it.
+5. Captions default to `"reveal"`: spoken words white, `*keywords*` in the accent colour, words still to come dimmed, on a dark pill.
+   Other styles: `pop`, `box`, `clean`.
+6. Transitions by name: `flash` (white flash, the short-form cut), `dip` (to black), `whip`, `push`, `zoom`, `iris`, `pixel`, `blur`, `slice`,
+   or any ffmpeg xfade name. Use `cut` and `flash` most; save the others for chapter changes.
+7. The lint warns when a scene says 14+ words with nothing timed to them.
+
 - **Motion lasts the whole shot, not the first second.** The commonest failure is an entrance animation
   followed by four seconds of a still picture. Give every shot one move that runs end to end: a camera
   push that never stops, a bar or line that keeps growing, a counter still counting, drifting clouds or
@@ -175,7 +202,7 @@ FW.camera("#stage", [{ t: 0, zoom: 1 }, { t: FW.duration, x: 60, zoom: 1.1 }])
 - Ease everything (no `linear` except for constant motion). Anticipation before big moves, overshoot (`outBack`) on arrivals, stagger groups (0.05-0.12 s).
 - Staging: one clear focus per moment; dim or blur the rest. Characters face what they look at.
 - Timing: hold text long enough to read (1.5 s + 0.3 s per word). Cut on action. Vary shot sizes: wide to set the place, medium for action, close-up for emotion (zoom the camera 1.3-1.8 on a face).
-- Sync: actions and expressions start on the spoken word (`FW.lines[i].words[j].start`). Mouths move only while that character speaks.
+- Sync: actions and expressions start on the spoken word (`sara.wave("hello")`, `FW.enter(el, "nobody")`). Mouths move only while that character speaks.
 - Colour: one palette of 4-6 colours for the whole video, in `assets/style.css` as CSS variables. Good contrast for text.
 - Typography: big. 16:9 titles 90-180 px, body 44-60 px. 9:16 titles 100-160 px, keep text in the middle 80% and above the bottom 22% (subtitles live there).
 - Continuity: the same character looks the same in every scene (define them once in `assets/world.js`).

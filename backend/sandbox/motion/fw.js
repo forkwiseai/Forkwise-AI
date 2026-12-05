@@ -25,6 +25,75 @@
   })
   FW.t = 0
 
+  // ------------------------------------------------------------ word cues (sync anything to the voice)
+  const normWord = (s) => String(s == null ? "" : s).toLowerCase().normalize("NFKC")
+    .replace(/ي/g, "ی").replace(/ى/g, "ی").replace(/ك/g, "ک").replace(/[أإآ]/g, "ا")
+    .replace(/[‌‍ً-ٰٟـ]/g, "")
+    .replace(/[^\p{L}\p{N}]+/gu, " ").trim()
+  function spokenTokens(who) {
+    const out = []
+    ;(FW.lines || []).forEach((line, li) => {
+      if (who && line.who !== who) return
+      ;(line.words || []).forEach((w, wi) => {
+        for (const part of normWord(w.text).split(" ")) if (part) out.push({ token: part, word: w, line: li, index: wi })
+      })
+    })
+    return out
+  }
+  /** FW.find("two people", { who }) -> every place those words are spoken: [{ start, end, text, line }] */
+  FW.find = function (phrase, o = {}) {
+    const want = normWord(phrase).split(" ").filter(Boolean)
+    if (!want.length) return []
+    const list = spokenTokens(o.who)
+    const found = []
+    for (const exact of [true, false]) {
+      for (let i = 0; i + want.length <= list.length; i++) {
+        let ok = true
+        for (let j = 0; j < want.length && ok; j++) {
+          const got = list[i + j].token
+          ok = exact ? got === want[j] : got.startsWith(want[j]) || want[j].startsWith(got) && got.length > 2
+        }
+        if (ok) {
+          const first = list[i].word, last = list[i + want.length - 1].word
+          found.push({ start: first.start, end: last.end, text: list.slice(i, i + want.length).map((x) => x.word.text).join(" "), line: list[i].line, key: !!first.key })
+        }
+      }
+      if (found.length) break
+    }
+    return found
+  }
+  /** FW.at("survived") -> the second that word starts in this scene's voice.
+      "survived:end" = when it ends, "survived@2" = its 2nd time, "survived+0.3" / "survived-0.2" = offset.
+      Every FW time ("at", keys "t", camera "t", character actions) accepts these strings directly. */
+  FW.at = function (query, o = {}) {
+    if (typeof query === "number") return query
+    if (query == null) return 0
+    const m = /^\s*(.*?)\s*(?::(start|end))?\s*(?:@(\d+))?\s*(?:([+-])\s*(\d*\.?\d+))?\s*$/.exec(String(query))
+    const phrase = m ? m[1] : String(query)
+    if (/^-?\d*\.?\d+$/.test(phrase.trim()) && !m[2] && !m[3]) return Number(phrase) + (m && m[4] ? (m[4] === "-" ? -1 : 1) * Number(m[5]) : 0)
+    const nth = Number((m && m[3]) || o.nth || 1)
+    const hits = FW.find(phrase, o)
+    const hit = hits[nth - 1]
+    if (!hit) {
+      const spoken = spokenTokens(o.who).map((x) => x.word.text).filter((w, i, a) => a.indexOf(w) === i).join(" ")
+      throw new Error('FW.at("' + query + '"): "' + phrase + '" is ' + (hits.length ? "spoken only " + hits.length + " time(s)" : "not spoken") +
+        " in this scene. Words in its lines: " + (spoken.slice(0, 400) || "(none: the scene has no lines)"))
+    }
+    let t = m && m[2] === "end" ? hit.end : hit.start
+    if (m && m[4]) t += (m[4] === "-" ? -1 : 1) * Number(m[5])
+    return Math.max(0, t)
+  }
+  /** FW.on("two people", t => FW.focus("#pair", t)): runs your code with the time those words are spoken. */
+  FW.on = function (query, make, o = {}) { make(FW.at(query, o), FW.find(String(query).replace(/[:@+-].*$/, ""), o)[0]); return FW }
+  /** The words written as *word* in project.json, in order: [{ text, start, end }]. Good beats to cut or move on. */
+  FW.keywords = function (who) {
+    const out = []
+    for (const line of FW.lines || []) if (!who || line.who === who) for (const w of line.words || []) if (w.key) out.push(w)
+    return out
+  }
+  const T = (at) => (typeof at === "string" ? FW.at(at) : at)
+  FW.time = T
+
   // ------------------------------------------------------------ math & easing
   const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v))
   const lerp = (a, b, p) => a + (b - a) * p
@@ -69,6 +138,8 @@
     outQuad: (p) => 1 - (1 - p) * (1 - p),
     inOutQuad: (p) => (p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2),
     outQuart: (p) => 1 - Math.pow(1 - p, 4),
+    outCubic: (p) => 1 - Math.pow(1 - p, 3),
+    inOutCubic: (p) => (p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2),
     inOutQuart: (p) => (p < 0.5 ? 8 * p ** 4 : 1 - Math.pow(-2 * p + 2, 4) / 2),
     outExpo: (p) => (p === 1 ? 1 : 1 - Math.pow(2, -10 * p)),
     inOutExpo: (p) => (p === 0 ? 0 : p === 1 ? 1 : p < 0.5 ? Math.pow(2, 20 * p - 10) / 2 : (2 - Math.pow(2, -20 * p + 10)) / 2),
@@ -169,6 +240,7 @@
       Props: x y z scale scaleX scaleY rotate rotateX rotateY skewX skewY opacity blur brightness contrast saturate hue
       grayscale draw (0-1 path draw-on), any CSS property (color, width, clipPath, borderRadius...), "--var", or "attr:name" for SVG attributes. */
   FW.tween = function (target, props, at = 0, dur = 1, ease = "smooth", isSet = false) {
+    at = T(at)
     const els = resolve(target)
     const from = props.from || null
     const to = props.to || (props.from ? {} : props)
@@ -190,10 +262,10 @@
     return FW.tween(target, { from: props, to }, at, dur, ease)
   }
   FW.fromTo = (target, from, to, at, dur, ease) => FW.tween(target, { from, to }, at, dur, ease)
-  FW.set = (target, props, at = 0) => FW.tween(target, { from: props, to: props }, at, 0, "linear", at > 0)
+  FW.set = (target, props, at = 0) => { at = T(at); return FW.tween(target, { from: props, to: props }, at, 0, "linear", at > 0) }
   /** FW.keys(target, [{ t: 0, x: 0, opacity: 0 }, { t: 1, x: 200, ease: "outBack" }, ...]) */
   FW.keys = function (target, keyframes) {
-    const list = keyframes.slice().sort((a, b) => a.t - b.t)
+    const list = keyframes.map((k) => Object.assign({}, k, { t: T(k.t) })).sort((a, b) => a.t - b.t)
     for (let i = 0; i < list.length; i++) {
       const key = list[i]
       const props = Object.assign({}, key)
@@ -213,6 +285,7 @@
   }
   /** FW.stagger(targets, at, gap, (el, at, index) => FW.tween(el, ..., at, ...)) */
   FW.stagger = function (target, at, gap, make) {
+    at = T(at)
     resolve(target).forEach((el, index) => make(el, at + index * gap, index))
     return FW
   }
@@ -290,11 +363,16 @@
   // ------------------------------------------------------------ camera
   /** FW.camera(stage, [{ t: 0, x: 0, y: 0, zoom: 1, rotate: 0 }, ...]).  Children with data-depth="0.3" move less (parallax).
       Depth 1 = moves with the camera; 0 = fixed (sky); >1 = foreground that moves faster. */
-  FW.camera = function (stage, keys) {
+  FW.camera = function (stage, keys = []) {
     const root = resolve(stage)[0]
     if (!root) return FW
+    const fresh = !root.__fwCam
+    if (fresh) root.__fwCam = []
+    const list = root.__fwCam
+    for (const key of keys) list.push(Object.assign({}, key, { t: T(key.t) }))
+    list.sort((a, b) => a.t - b.t)
+    if (!fresh) return FW
     const cam = { x: 0, y: 0, zoom: 1, rotate: 0, shake: 0 }
-    const list = keys.slice().sort((a, b) => a.t - b.t)
     frameHooks.push((t) => {
       let k = list[0] || { t: 0 }
       const now = Object.assign({}, cam)
@@ -310,6 +388,10 @@
           now[name] = lerp(a, b, p)
         }
         k = key
+      }
+      for (const d of root.__fwDrift || []) {
+        const f = lerp(1, d.amount, FW.progress(t, d.at, d.dur, d.ease))
+        now.zoom *= f; now.x *= f; now.y *= f
       }
       const sx = now.shake ? FW.wiggle(t, 9, now.shake, 1) : 0
       const sy = now.shake ? FW.wiggle(t, 9, now.shake, 2) : 0
@@ -338,6 +420,106 @@
     return FW
   }
 
+  // ------------------------------------------------------------ shots (camera moves on cue)
+  function stageOf(o) {
+    return resolve(o.stage || "#stage")[0] || document.body.firstElementChild || document.body
+  }
+  function camAt(root, t) {
+    const now = { x: 0, y: 0, zoom: 1, rotate: 0 }
+    const list = root.__fwCam || []
+    for (let i = 0; i < list.length; i++) {
+      const key = list[i]
+      if (i === 0 || key.t <= t) {
+        const prev = list[i - 1]
+        const p = i === 0 ? 1 : easeOf(key.ease || "inOut")(clamp((t - prev.t) / (key.t - prev.t || 1)))
+        for (const name of ["x", "y", "zoom", "rotate"]) if (key[name] !== undefined) now[name] = lerp(now[name], key[name], p)
+      } else break
+    }
+    return now
+  }
+  function addShot(root, at, dur, to, ease) {
+    const from = camAt(root, at)
+    FW.camera(root, [Object.assign({ t: at }, from), Object.assign({ t: at + Math.max(0.001, dur), ease: ease || "inOutCubic" }, to)])
+  }
+  /** FW.focus(target, at, { zoom, fill: 0.55, dur: 0.8, hold, ease, stage: "#stage" }): the camera flies to the element(s)
+      and frames it ("only two survived" -> FW.focus("#two", "two")). target may also be { x, y, w, h } in scene pixels.
+      hold: seconds to stay before easing back to the wide shot. */
+  FW.focus = function (target, at, o = {}) {
+    if (typeof o === "number") o = { dur: o }
+    at = T(at)
+    const root = stageOf(o)
+    const dur = o.dur !== undefined ? o.dur : 0.8
+    const sr = root.getBoundingClientRect()
+    let box, depth = 1
+    if (target && typeof target === "object" && !(target instanceof Element) && "x" in target) {
+      box = { cx: target.x + (target.w || 0) / 2, cy: target.y + (target.h || 0) / 2, w: target.w || FW.width * 0.3, h: target.h || FW.height * 0.3 }
+    } else {
+      const els = resolve(target)
+      const el = els[0]
+      if (!el) throw new Error("FW.focus: nothing matches " + target)
+      const rects = els.map((e) => e.getBoundingClientRect())
+      const left = Math.min(...rects.map((q) => q.left)), top = Math.min(...rects.map((q) => q.top))
+      const r = { left, top, width: Math.max(...rects.map((q) => q.right)) - left, height: Math.max(...rects.map((q) => q.bottom)) - top }
+      const k = (sr.width || FW.width) / FW.width
+      box = { cx: (r.left + r.width / 2 - sr.left) / k, cy: (r.top + r.height / 2 - sr.top) / k, w: r.width / k, h: r.height / k }
+      let layer = el
+      while (layer && layer.parentElement && layer.parentElement !== root) layer = layer.parentElement
+      if (layer && layer !== root && layer.hasAttribute && layer.hasAttribute("data-depth")) depth = parseFloat(layer.getAttribute("data-depth")) || 1
+    }
+    const fill = o.fill || 0.55
+    const zoom = o.zoom || clamp(Math.min(FW.width * fill / Math.max(box.w, 1), FW.height * fill / Math.max(box.h, 1)), 1.15, 4)
+    const ze = 1 + (zoom - 1) * depth
+    const x = ze * (box.cx - FW.width / 2) / depth + (o.x || 0), y = ze * (box.cy - FW.height / 2) / depth + (o.y || 0)
+    addShot(root, at, dur, { x, y, zoom, rotate: o.rotate || 0 }, o.ease)
+    if (o.hold !== undefined) addShot(root, at + dur + o.hold, o.back || 0.7, { x: 0, y: 0, zoom: 1, rotate: 0 }, o.ease)
+    return FW
+  }
+  /** FW.wide(at, dur): back to the full frame. */
+  FW.wide = function (at, dur = 0.7, o = {}) { addShot(stageOf(o), T(at), dur, { x: 0, y: 0, zoom: 1, rotate: 0 }, o.ease); return FW }
+  /** FW.push(at, dur, amount): a slow push-in on top of every other camera move (1.12 = 12% closer; < 1 pulls out). */
+  FW.push = function (at, dur = 2, amount = 1.12, o = {}) {
+    const root = stageOf(o)
+    if (!root.__fwCam) FW.camera(root, [{ t: 0 }])
+    ;(root.__fwDrift = root.__fwDrift || []).push({ at: T(at), dur, amount, ease: o.ease || "linear" })
+    return FW
+  }
+  /** FW.shake(at, dur, amount): an impact shake (a slam, a crash, "NO."). */
+  FW.shake = function (at, dur = 0.35, amount = 18, o = {}) {
+    at = T(at)
+    FW.camera(stageOf(o), [{ t: Math.max(0, at - 0.001), shake: 0 }, { t: at, shake: amount, ease: "linear" }, { t: at + dur, shake: 0, ease: "out" }])
+    return FW
+  }
+
+  // ------------------------------------------------------------ entrances and exits on cue
+  const ENTER = {
+    fade: [{ opacity: 0 }, { opacity: 1 }, "out"],
+    pop: [{ opacity: 0, scale: 0.4 }, { opacity: 1, scale: 1 }, "outBack"],
+    slam: [{ opacity: 0, scale: 2.2, blur: 12 }, { opacity: 1, scale: 1, blur: 0 }, "outQuart"],
+    stamp: [{ opacity: 0, scale: 2.6, rotate: -14 }, { opacity: 1, scale: 1, rotate: -4 }, "outBack"],
+    rise: [{ opacity: 0, y: 80 }, { opacity: 1, y: 0 }, "outCubic"],
+    drop: [{ opacity: 0, y: -160 }, { opacity: 1, y: 0 }, "outBounce"],
+    left: [{ opacity: 0, x: -260 }, { opacity: 1, x: 0 }, "outCubic"],
+    right: [{ opacity: 0, x: 260 }, { opacity: 1, x: 0 }, "outCubic"],
+    blur: [{ opacity: 0, blur: 24, scale: 1.08 }, { opacity: 1, blur: 0, scale: 1 }, "out"],
+    zoom: [{ opacity: 0, scale: 0.05 }, { opacity: 1, scale: 1 }, "outExpo"],
+    flip: [{ opacity: 0, rotateY: -90 }, { opacity: 1, rotateY: 0 }, "outBack"],
+    glow: [{ opacity: 0, brightness: 3, blur: 8 }, { opacity: 1, brightness: 1, blur: 0 }, "out"],
+  }
+  FW.entrances = Object.keys(ENTER)
+  /** FW.enter(el, at, "pop" | "slam" | "stamp" | "rise" | "drop" | "left" | "right" | "blur" | "zoom" | "flip" | "glow" | "fade", dur)
+      at may be a word: FW.enter("#no", "no", "slam"). Several elements get a 0.06 s stagger. */
+  FW.enter = function (target, at, kind = "pop", dur, gap = 0.06) {
+    const e = ENTER[kind] || ENTER.pop
+    FW.stagger(target, T(at), gap, (el, t) => FW.fromTo(el, e[0], e[1], t, dur || (kind === "drop" ? 0.8 : 0.5), e[2]))
+    return FW
+  }
+  /** FW.exit(el, at, kind, dur): the reverse of FW.enter. */
+  FW.exit = function (target, at, kind = "fade", dur = 0.35, gap = 0) {
+    const e = ENTER[kind] || ENTER.fade
+    FW.stagger(target, T(at), gap, (el, t) => FW.fromTo(el, e[1], e[0], t, dur, "in"))
+    return FW
+  }
+
   // ------------------------------------------------------------ text
   /** FW.split(el, "words" | "chars" | "lines") -> array of spans. Use "words" for Persian/Arabic (letters must stay joined). */
   FW.split = function (target, by = "words") {
@@ -362,6 +544,7 @@
     return spans
   }
   FW.typewriter = function (target, at = 0, perSecond = 18, caret = true) {
+    at = T(at)
     const el = resolve(target)[0]
     if (!el) return FW
     const full = el.textContent
@@ -377,6 +560,7 @@
   FW.persianDigits = (text) => String(text).replace(/\d/g, (d) => FA_DIGITS[+d])
   /** FW.count(el, from, to, at, dur, { decimals, prefix, suffix, persian, ease, separator }) */
   FW.count = function (target, from, to, at = 0, dur = 1.5, options = {}) {
+    at = T(at)
     const el = resolve(target)[0]
     if (!el) return FW
     const persian = options.persian !== undefined ? options.persian : scene.language === "fa"
@@ -403,8 +587,8 @@
     const speed = options.speed || 1
     const wind = options.wind || 0
     const seed = options.seed || 1
-    const from = options.from || 0
-    const to = options.to === undefined ? 1e9 : options.to
+    const from = T(options.from || 0)
+    const to = options.to === undefined ? 1e9 : T(options.to)
     frameHooks.push((t) => {
       const w = canvas.clientWidth || canvas.width, h = canvas.clientHeight || canvas.height
       if (canvas.width !== w * devicePixelRatio) { canvas.width = w * devicePixelRatio; canvas.height = h * devicePixelRatio }
@@ -458,6 +642,48 @@
       ctx.globalAlpha = 1
     })
     return FW
+  }
+
+  // ------------------------------------------------------------ HUD (one overlay shared by every scene)
+  /** FW.hud: this scene's HUD values (project.json "hud" on each scene, carried forward), FW.hudPrev: the previous scene's.
+      In the HUD file (project.json "hud": {"file": "scenes/hud.html"}): <b data-hud="age"></b> shows a value,
+      <b data-hud-count="money"></b> counts from the previous scene's number to this one's. */
+  FW.hud = scene.hud || {}
+  FW.hudPrev = scene.hudPrev || {}
+  FW.__bindHud = function (root) {
+    root.querySelectorAll("[data-hud]").forEach((el) => {
+      const key = el.getAttribute("data-hud")
+      if (FW.hud[key] !== undefined) el.textContent = FW.hud[key]
+      if (FW.hudPrev[key] !== undefined && FW.hudPrev[key] !== FW.hud[key]) FW.enter(el, 0.15, el.getAttribute("data-hud-enter") || "pop", 0.4)
+    })
+    root.querySelectorAll("[data-hud-count]").forEach((el) => {
+      const key = el.getAttribute("data-hud-count")
+      const now = FW.hud[key]
+      if (now === undefined) return
+      const text = String(now)
+      const parse = (v) => {
+        const str = String(v).replace(/[۰-۹]/g, (d) => "۰۱۲۳۴۵۶۷۸۹".indexOf(d))
+        const m = /^(.*?)([\d][\d,٬.]*)(.*)$/.exec(str)
+        if (!m) return null
+        const neg = /[-−]/.test(m[1])
+        const n = Number(m[2].replace(/[,٬]/g, ""))
+        return { value: neg ? -n : n, prefix: m[1].replace(/[-−]/g, ""), suffix: m[3], decimals: (m[2].split(".")[1] || "").length, sep: /[,٬]/.test(m[2]) }
+      }
+      const a = parse(FW.hudPrev[key]), b = parse(text)
+      if (!a || !b || a.value === b.value || a.prefix !== b.prefix || a.suffix !== b.suffix) { el.textContent = text; return }
+      const at = Number(el.getAttribute("data-hud-at") || 0.2), dur = Number(el.getAttribute("data-hud-dur") || 1.1)
+      const persian = /[۰-۹]/.test(text)
+      FW.onFrame((t) => {
+        const v = lerp(a.value, b.value, FW.progress(t, at, dur, "out"))
+        let digits = Math.abs(v).toFixed(b.decimals)
+        if (b.sep) digits = digits.replace(/\B(?=(\d{3})+(?!\d))/g, persian ? "٬" : ",")
+        const out = (v < 0 ? "-" : "") + b.prefix + digits + b.suffix
+        el.textContent = persian ? FW.persianDigits(out) : out
+      })
+      const num = (v) => (parse(v) || { value: 0 }).value
+      const before = FW.hudPrev[key]
+      if (num(text) < num(before)) FW.fromTo(el, { color: "#ff5a5a" }, { color: getComputedStyle(el).color }, 0.2, 1.6)
+    })
   }
 
   // ------------------------------------------------------------ frame loop (called by the clock)

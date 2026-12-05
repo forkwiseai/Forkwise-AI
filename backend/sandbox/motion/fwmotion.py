@@ -18,6 +18,7 @@ Project layout:
 Every frame is rendered from a virtual clock, so the result is exact and repeatable."""
 
 import argparse
+import unicodedata
 import asyncio
 import base64
 import hashlib
@@ -50,6 +51,13 @@ XFADE = {"fade", "fadeblack", "fadewhite", "dissolve", "wipeleft", "wiperight", 
          "smoothleft", "smoothright", "smoothup", "smoothdown", "circleopen", "circleclose", "circlecrop", "rectcrop", "radial", "pixelize", "zoomin",
          "hblur", "distance", "diagtl", "diagtr", "diagbl", "diagbr", "hlslice", "hrslice", "vuslice", "vdslice", "squeezeh", "squeezev", "coverleft",
          "coverright", "revealleft", "revealright"}
+
+
+# Names an editor would use, mapped to ffmpeg's: "flash" is the white flash between shots in short-form videos.
+TRANSITION_NAMES = {"flash": "fadewhite", "dip": "fadeblack", "black": "fadeblack", "white": "fadewhite", "whip": "smoothleft",
+                    "whipleft": "smoothleft", "whipright": "smoothright", "whipup": "smoothup", "whipdown": "smoothdown",
+                    "push": "slideleft", "zoom": "zoomin", "iris": "circleopen", "pixel": "pixelize", "blur": "hblur",
+                    "glitch": "pixelize", "slice": "hlslice", "radial": "radial"}
 
 
 def machine_limits():
@@ -242,6 +250,57 @@ def estimate(text, rate):
     return words, at + 0.15
 
 
+KEY_MARK = re.compile(r"\*([^*]+)\*")
+
+
+def split_keys(text):
+    """'Almost *nobody* noticed' -> ('Almost nobody noticed', {1}): the plain text the voice reads and the
+    indexes of the words written as *word* (keywords: coloured in the captions, FW.keywords() in the scene)."""
+    keys, plain, index = set(), [], 0
+    for piece in re.split(r"(\*[^*]+\*)", text):
+        marked = len(piece) > 2 and piece.startswith("*") and piece.endswith("*")
+        words = (piece[1:-1] if marked else piece).split()
+        for word in words:
+            if plain and not marked and not re.search(r"\w", word) and not piece[:1].isspace():
+                plain[-1] += word  # "*four*." keeps its full stop on the word
+                continue
+            if marked:
+                keys.add(index)
+            plain.append(word)
+            index += 1
+    return " ".join(plain), keys
+
+
+def norm_word(text):
+    text = unicodedata.normalize("NFKC", str(text)).lower()
+    text = text.replace("\u064a", "\u06cc").replace("\u0649", "\u06cc").replace("\u0643", "\u06a9")
+    text = re.sub("[\u200c\u200d\u064b-\u065f\u0670\u0640]", "", text)
+    return re.sub(r"[\W_]+", "", text)
+
+
+def mark_keys(words, plain, keys):
+    """Flag the timed words that were written as *word*. Voices may split or merge words, so match by text."""
+    if not keys:
+        return words
+    tokens = [norm_word(t) for t in plain.split()]
+    pointer = 0
+    out = []
+    for word in words:
+        w = norm_word(word["text"])
+        found = None
+        for j in range(pointer, min(len(tokens), pointer + 4)):
+            if w and tokens[j] and (tokens[j] == w or tokens[j].startswith(w) or w.startswith(tokens[j])):
+                found = j
+                break
+        item = dict(word)
+        if found is not None:
+            pointer = found + (0 if tokens[found] != w and tokens[found].startswith(w) else 1)
+            if found in keys:
+                item["key"] = True
+        out.append(item)
+    return out
+
+
 def make_voices(project):
     folder = project.build / "voice"
     folder.mkdir(exist_ok=True)
@@ -254,7 +313,7 @@ def make_voices(project):
         for number, line in enumerate(lines):
             if isinstance(line, str):
                 line = {"text": line}
-            text = str(line.get("text") or "").strip()
+            text, keys = split_keys(str(line.get("text") or "").strip())
             if not text:
                 continue
             who = line.get("who") or "narrator"
@@ -290,7 +349,7 @@ def make_voices(project):
             start = float(line["at"]) if line.get("at") is not None else at
             item = {
                 "who": who, "text": text, "start": round(start, 3), "end": round(start + length, 3), "file": str(audio.relative_to(project.dir)),
-                "volume": spec["volume"], "words": [{"text": w["text"], "start": round(start + w["start"], 3), "end": round(start + w["end"], 3)} for w in words],
+                "volume": spec["volume"], "words": [dict({"text": w["text"], "start": round(start + w["start"], 3), "end": round(start + w["end"], 3)}, **({"key": True} if w.get("key") else {})) for w in mark_keys(words, text, keys)],
             }
             out.append(item)
             at = start + length + float(line.get("pause", scene.get("pause", 0.35)))
@@ -336,6 +395,40 @@ def font_css():
     return FONT_CSS
 
 
+def hud_states(project):
+    """Each scene's HUD values: its own "hud" on top of everything earlier scenes set, and the previous scene's."""
+    states, now = [], {}
+    for scene in project.scenes:
+        before = dict(now)
+        if isinstance(scene.get("hud"), dict):
+            now = dict(now, **scene["hud"])
+        states.append((now, before))
+    return states
+
+
+def hud_markup(project):
+    spec = project.data.get("hud")
+    if not spec:
+        return ""
+    if isinstance(spec, str):
+        spec = {"file": spec}
+    path = project.dir / str(spec.get("file") or "")
+    if not path.is_file():
+        return ""
+    html = path.read_text(encoding="utf-8", errors="replace")
+    body = re.search(r"<body[^>]*>(.*)</body>", html, re.S | re.I)
+    head_styles = "".join(re.findall(r"<style[^>]*>.*?</style>", html, re.S | re.I)) if body else ""
+    return head_styles + (body.group(1) if body else html)
+
+
+HUD_INJECT = """
+(function(){var html=%s;if(!html||window.FW_SCENE.noHud)return;var host=document.createElement('div');host.id='fw-hud';
+host.style.cssText='position:absolute;left:0;top:0;width:'+FW.width+'px;height:'+FW.height+'px;z-index:2147483000;pointer-events:none';
+host.innerHTML=html;document.body.appendChild(host);
+host.querySelectorAll('script').forEach(function(old){var s=document.createElement('script');if(old.src)s.src=old.getAttribute('src');else s.textContent=old.textContent;old.replaceWith(s)});
+FW.__bindHud(host)})();"""
+
+
 def init_script(project, index, scene_timing, draft):
     scene = project.scenes[index]
     data = {
@@ -343,11 +436,16 @@ def init_script(project, index, scene_timing, draft):
         "width": project.width, "height": project.height, "language": project.language, "rtl": project.language in RTL,
         "draft": bool(draft), "data": scene.get("data") or {},
     }
+    hud = hud_markup(project)
+    if hud:
+        data["hud"], data["hudPrev"] = hud_states(project)[index]
+        data["noHud"] = scene.get("hud") is False
     base = "html,body{margin:0;padding:0;width:%dpx;height:%dpx;overflow:hidden}body{font-family:%s;-webkit-font-smoothing:antialiased}" % (
         project.width, project.height, "Vazirmatn,Inter,sans-serif" if project.language in RTL else "Inter,Vazirmatn,sans-serif")
     style = "(function(){var s=document.createElement('style');s.textContent=%s;(document.head||document.documentElement).appendChild(s)})();" % json.dumps(font_css() + base)
     parts = ["window.FW_SCENE=" + json.dumps(data, ensure_ascii=False)] + [(HERE / name).read_text() for name in ENGINE_FILES]
-    return ";\n".join(parts) + ";\ndocument.addEventListener('DOMContentLoaded',function(){" + style + "});"
+    inject = (HUD_INJECT % json.dumps(hud, ensure_ascii=False)) if hud else ""
+    return ";\n".join(parts) + ";\ndocument.addEventListener('DOMContentLoaded',function(){" + style + inject + "});"
 
 
 async def open_browser():
@@ -539,7 +637,8 @@ def scene_key(project, index, timing, draft, assets):
     engine = "".join((HERE / name).read_text() for name in ENGINE_FILES)
     parts = [ENGINE, hashlib.sha1(engine.encode()).hexdigest(), (project.dir / scene["file"]).read_text(encoding="utf-8", errors="replace"),
              json.dumps(scene, ensure_ascii=False, sort_keys=True), json.dumps(timing["scenes"][index], ensure_ascii=False, sort_keys=True),
-             str(project.width), str(project.height), str(project.fps), str(bool(draft)), assets, project.language, str(project.motion_blur)]
+             str(project.width), str(project.height), str(project.fps), str(bool(draft)), assets, project.language, str(project.motion_blur),
+             hud_markup(project), json.dumps(hud_states(project)[index], ensure_ascii=False, sort_keys=True)]
     return hashlib.sha1("\n".join(parts).encode()).hexdigest()[:20]
 
 
@@ -701,7 +800,8 @@ def write_captions(project, timeline, out_ass, out_srt):
     if not isinstance(settings, dict):
         settings = {}
     vertical = project.height > project.width
-    style = settings.get("style", "pop")
+    style = settings.get("style", "reveal")
+    dim = settings.get("dim", "#9a9aa6")
     accent = settings.get("accent", "#ffd400")
     color = settings.get("color", "#ffffff")
     size = int(settings.get("size", min(project.width, project.height) * (0.068 if vertical else 0.058)))
@@ -709,14 +809,16 @@ def write_captions(project, timeline, out_ass, out_srt):
     max_words = int(settings.get("words", 3 if vertical else 5))
     max_chars = int(settings.get("chars", 22 if vertical else 38))
     font = "Vazirmatn Black" if style != "clean" else "Vazirmatn"
-    border = 3 if style == "box" else 1
-    outline = 0 if style == "box" else max(3, size // 14)
-    back = ass_color("#000000", 0x55) if style == "box" else ass_color("#000000", 0x80)
+    boxed = style in ("box", "reveal") and settings.get("box", True) is not False
+    border = 3 if boxed else 1
+    outline = max(6, size // 5) if boxed else max(3, size // 14)
+    box_color = settings.get("box_color", "#15131f")
+    back = ass_color(box_color, 0x30) if boxed else ass_color("#000000", 0x80)
     header = "\n".join([
         "[Script Info]", "ScriptType: v4.00+", "PlayResX: %d" % project.width, "PlayResY: %d" % project.height, "WrapStyle: 2", "ScaledBorderAndShadow: yes", "",
         "[V4+ Styles]",
         "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
-        "Style: Cap,%s,%d,%s,%s,%s,%s,0,0,0,0,100,100,0,0,%d,%d,%d,2,60,60,%d,-1" % (font, size, ass_color(color), ass_color(accent), ass_color("#000000"), back, border, outline, 0 if style == "box" else 2, margin),
+        "Style: Cap,%s,%d,%s,%s,%s,%s,0,0,0,0,100,100,0,0,%d,%d,%d,2,60,60,%d,-1" % (font, size, ass_color(color), ass_color(accent), ass_color(box_color, 0x30) if boxed else ass_color("#000000"), back, border, outline, 0 if boxed else 2, margin),
         "", "[Events]", "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
     ])
     events, srt = [], []
@@ -738,10 +840,18 @@ def write_captions(project, timeline, out_ass, out_srt):
                 b = chunk[i + 1]["start"] if i + 1 < len(chunk) else end
                 parts = []
                 for j, other in enumerate(chunk):
-                    if j == i:
-                        parts.append("{\\c%s\\fscx108\\fscy108}%s{\\c%s\\fscx100\\fscy100}" % (ass_color(accent), clean(other["text"]), ass_color(color)))
+                    text = clean(other["text"])
+                    if style == "reveal":
+                        # said words white, *keywords* in the accent, words still to come dimmed (the short-form look)
+                        tint = accent if other.get("key") and j <= i else color if j <= i else dim
+                        grow = "\\fscx106\\fscy106" if j == i else ""
+                        parts.append("{\\c%s%s}%s{\\fscx100\\fscy100}" % (ass_color(tint), grow, text))
+                    elif j == i:
+                        parts.append("{\\c%s\\fscx108\\fscy108}%s{\\c%s\\fscx100\\fscy100}" % (ass_color(accent), text, ass_color(color)))
+                    elif other.get("key"):
+                        parts.append("{\\c%s}%s{\\c%s}" % (ass_color(accent), text, ass_color(color)))
                     else:
-                        parts.append(clean(other["text"]))
+                        parts.append(text)
                 pop = "{\\fad(60,0)}" if i == 0 else ""
                 events.append("Dialogue: 0,%s,%s,Cap,,0,0,0,,%s%s" % (ass_time(a), ass_time(b), pop, " ".join(parts)))
     if not events:
@@ -847,6 +957,7 @@ def assemble(project, timing, results, indexes, draft, output):
         kind = trans.get("type", "fade")
         dur = float(trans.get("duration", 0.4)) if kind != "cut" else 0.0
         dur = min(dur, info["duration"] * 0.45, (plan[-1]["duration"] * 0.45) if plan else 0)
+        kind = TRANSITION_NAMES.get(kind, kind)
         if kind != "cut" and kind not in XFADE:
             kind = "fade"
         start = length - dur
@@ -877,7 +988,7 @@ def assemble(project, timing, results, indexes, draft, output):
         for line in scene_t["lines"]:
             clips.append((project.dir / line["file"], item["start"] + line["start"], float(line.get("volume", 1.0)), "voice"))
             if project.scenes[item["index"]].get("captions", True) is not False:
-                timeline.append([{"text": w["text"], "start": item["start"] + w["start"], "end": item["start"] + w["end"]} for w in line["words"]])
+                timeline.append([{"text": w["text"], "start": item["start"] + w["start"], "end": item["start"] + w["end"], "key": bool(w.get("key"))} for w in line["words"]])
         for sound in results[item["index"]].get("audio") or []:
             path = project.dir / sound["file"]
             if not has_audio(path):
@@ -1297,7 +1408,7 @@ LATIN = re.compile(r"[A-Za-z]")
 RTL_LANGS = ("fa", "ar", "ur", "ps", "he", "ckb")
 # Calls that actually move something. A scene with none of these is a still frame.
 MOVES = ("tween", "keys", "fromTo", "from", "to", "set", "stagger", "onFrame", "camera",
-         "draw", "trim", "typewriter", "count", "particles", "split", "clip", "sequence", "puppet")
+         "draw", "trim", "typewriter", "count", "particles", "split", "clip", "sequence", "puppet", "focus", "push", "shake", "wide", "enter", "exit")
 MAX_SCENE = 20.0
 
 
@@ -1341,6 +1452,35 @@ def shadowing(text, api):
         if len(clash) >= 2:
             found.append(("window." + holder, "it re-does FW." + ", FW.".join(clash)))
     return found
+
+
+CUE_PATTERNS = (
+    r"\bFW\.(?:at|on|find)\(\s*([\"'`])(.+?)\1",
+    r"\bFW\.(?:focus|enter|exit|typewriter|draw|stagger)\(\s*(?:[\"'`][^\"'`]*[\"'`]|[^,()\"'`]+?)\s*,\s*([\"'`])(.+?)\3",
+    r"\bFW\.(?:shake|push|wide)\(\s*([\"'`])(.+?)\5",
+    r"\bt\s*:\s*([\"'])(.+?)\7",
+    r"\.(?:walk|run|wave|jump|look|move|pose|face|talk|blink)\(\s*([\"'])(.+?)\9",
+)
+
+
+def cue_strings(html):
+    """Word cues written in a scene: FW.at("two"), FW.enter(el, "nobody"), { t: "real number" }, sara.wave("hello")."""
+    found = []
+    for match in re.finditer("|".join(CUE_PATTERNS), html):
+        groups = [g for g in match.groups()]
+        for i in range(1, len(groups), 2):
+            if groups[i]:
+                found.append(groups[i])
+    return [f for f in found if "${" not in f]
+
+
+def phrase_spoken(want, spoken):
+    for exact in (True, False):
+        for i in range(len(spoken) - len(want) + 1):
+            if all((spoken[i + j] == w) if exact else (spoken[i + j].startswith(w) or (w.startswith(spoken[i + j]) and len(spoken[i + j]) > 2))
+                   for j, w in enumerate(want)):
+                return True
+    return False
 
 
 def lint_project(folder):
@@ -1403,9 +1543,18 @@ def lint_project(folder):
             note("project.json", "%.2f words/second is sparse (normal is about 2.5)" % rate,
                  "Check that the long gaps are deliberate.")
 
+    hud = data.get("hud")
+    if hud:
+        ref = hud if isinstance(hud, str) else str((hud or {}).get("file") or "")
+        if not (root / ref).is_file():
+            bad("project.json hud", "the HUD file %s is missing" % (ref or "(none)"),
+                'Write it (an HTML page with <b data-hud="age"></b> or <b data-hud-count="money"></b>), or remove "hud".')
+
     # --- scene files -------------------------------------------------
     scenes_dir = root / "scenes"
     on_disk = {("scenes/" + p.name) for p in scenes_dir.glob("*.html")} if scenes_dir.is_dir() else set()
+    hud_ref = data.get("hud") if isinstance(data.get("hud"), str) else str((data.get("hud") or {}).get("file") or "")
+    referenced.add(hud_ref.replace("\\", "/"))
     for orphan in sorted(on_disk - referenced):
         note(orphan, "on disk but not used by project.json", "Add it to \"scenes\" or delete the file.")
 
@@ -1432,6 +1581,31 @@ def lint_project(folder):
             bad(where, "defines %s: %s" % (own, why),
                 "Call FW directly from the scene. Only FW is driven by the render clock, so a home-made "
                 "copy renders nothing or renders the same frame every time.")
+
+        spoken = []
+        for line in scene.get("lines") or []:
+            raw = line if isinstance(line, str) else str(line.get("text") or "")
+            spoken += [norm_word(w) for w in split_keys(raw)[0].split()]
+        spoken = [w for w in spoken if w]
+        for query in cue_strings(html):
+            phrase = re.sub(r"\s*(:(start|end))?\s*(@\d+)?\s*([+-]\s*\d*\.?\d+)?\s*$", "", query)
+            if not phrase or re.fullmatch(r"-?\d*\.?\d+", phrase.strip()):
+                continue
+            want = [norm_word(w) for w in phrase.split() if norm_word(w)]
+            if want and not phrase_spoken(want, spoken):
+                bad(where, 'cues the words "%s", which are not in its lines' % phrase,
+                    "A cue must be words this scene actually says (" + (" ".join(spoken[:24]) or "it has no lines") + "). Fix the spelling or the line.")
+        uses_cues = bool(re.search(r"\bFW\.(at|on|keywords|find|focus|enter|lines|words)\b", html)) or bool(cue_strings(html))
+        said_here = len(spoken)
+        if said_here >= 14 and not uses_cues and not scene.get("static"):
+            note(where, "%d spoken words and nothing timed to them" % said_here,
+                 'Put the moves on the words: FW.enter("#crowd", "nobody", "pop"), FW.focus("#two", "two people"), '
+                 'FW.count(el, 0, 23, "real number"). A new visual beat every 1-2 s is what keeps people watching.')
+        trans = scene.get("transition")
+        kind = (trans.get("type") if isinstance(trans, dict) else trans) if trans else None
+        if kind and kind != "cut" and kind not in XFADE and kind not in TRANSITION_NAMES:
+            note(where, 'transition "%s" is unknown, so it becomes a fade' % kind,
+                 "Use cut, fade, flash, dip, whip, push, zoom, iris, pixel, blur, slice or an ffmpeg xfade name.")
 
         if re.search(r"\b(setTimeout|setInterval|requestAnimationFrame)\s*\(", html):
             bad(where, "uses setTimeout, setInterval or requestAnimationFrame",
@@ -1575,7 +1749,7 @@ def command_init(args):
             "title": "Untitled", "size": args.size, "fps": 30, "language": args.language,
             "voices": {"narrator": {"voice": DEFAULT_VOICES.get(args.language, DEFAULT_VOICES["en"]), "rate": "+0%"}},
             "transition": {"type": "fade", "duration": 0.4},
-            "captions": {"style": "pop"},
+            "captions": {"style": "reveal"},
             "music": [],
             "scenes": [{"file": "scenes/01-opening.html", "duration": 4, "lines": []}],
         }
