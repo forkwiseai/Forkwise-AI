@@ -138,6 +138,22 @@ def openai(text, spec, target):
 
 
 def edge(text, spec, target):
+    """The free voice. From data-centre servers its connection often drops mid-stream, so it is tried three times."""
+    import time
+    last = None
+    for attempt in range(3):
+        try:
+            words = edge_once(text, spec, target)
+            if Path(target).exists() and Path(target).stat().st_size > 1000:
+                return words
+            last = RuntimeError("no audio received")
+        except Exception as problem:  # noqa: BLE001
+            last = problem
+        time.sleep(1.5 * (attempt + 1))
+    raise last
+
+
+def edge_once(text, spec, target):
     import asyncio
     import edge_tts
 

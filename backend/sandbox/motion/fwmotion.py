@@ -454,6 +454,7 @@ def init_script(project, index, scene_timing, draft):
         "width": project.width, "height": project.height, "language": project.language, "rtl": project.language in RTL,
         "draft": bool(draft), "data": scene.get("data") or {},
     }
+    data["autoMotion"] = project.data.get("auto_motion", True) is not False and not scene.get("static") and scene.get("auto_motion", True) is not False
     hud = hud_markup(project)
     if hud:
         data["hud"], data["hudPrev"] = hud_states(project)[index]
@@ -463,6 +464,7 @@ def init_script(project, index, scene_timing, draft):
     style = "(function(){var s=document.createElement('style');s.textContent=%s;(document.head||document.documentElement).appendChild(s)})();" % json.dumps(font_css() + base)
     parts = ["window.FW_SCENE=" + json.dumps(data, ensure_ascii=False)] + [(HERE / name).read_text() for name in ENGINE_FILES]
     inject = (HUD_INJECT % json.dumps(hud, ensure_ascii=False)) if hud else ""
+    inject += "try{FW.__autoMotion()}catch(e){console.error(e)};"
     return ";\n".join(parts) + ";\ndocument.addEventListener('DOMContentLoaded',function(){" + style + inject + "});"
 
 
@@ -656,7 +658,7 @@ def scene_key(project, index, timing, draft, assets):
     parts = [ENGINE, hashlib.sha1(engine.encode()).hexdigest(), (project.dir / scene["file"]).read_text(encoding="utf-8", errors="replace"),
              json.dumps(scene, ensure_ascii=False, sort_keys=True), json.dumps(timing["scenes"][index], ensure_ascii=False, sort_keys=True),
              str(project.width), str(project.height), str(project.fps), str(bool(draft)), assets, project.language, str(project.motion_blur),
-             hud_markup(project), json.dumps(hud_states(project)[index], ensure_ascii=False, sort_keys=True)]
+             hud_markup(project), json.dumps(hud_states(project)[index], ensure_ascii=False, sort_keys=True), str(project.data.get("auto_motion", True))]
     return hashlib.sha1("\n".join(parts).encode()).hexdigest()[:20]
 
 
@@ -1133,6 +1135,12 @@ def command_render(args):
     project = Project(args.project)
     started = time.time()
     timing = ensure_timing(project)
+    if not getattr(args, "no_lint", False):
+        print("Inspecting the scenes (frozen stretches, text layout)...")
+        report = asyncio.run(inspect_scenes(project, timing))
+        if print_inspection(project, report):
+            print("Refusing to render: scenes stand still while the voice talks. Fix them, or render with --no-lint and say why.")
+            sys.exit(1)
     if timing.get("warning"):
         print("WARNING: " + timing["warning"])
     if timing.get("providers"):
@@ -1339,6 +1347,167 @@ async def capture(project, timing, items, draft=False):
         await play.stop()
         server.close()
     return out
+
+
+LAYOUT_JS = r"""
+(opts) => {
+  const W = opts.w, H = opts.h, out = []
+  const seen = (el) => {
+    let o = 1
+    for (let e = el; e && e.nodeType === 1; e = e.parentElement) {
+      const cs = getComputedStyle(e)
+      if (cs.display === "none" || cs.visibility === "hidden") return 0
+      o *= Number(cs.opacity)
+    }
+    return o
+  }
+  const texts = []
+  document.querySelectorAll("body *").forEach((el) => {
+    if (el.closest("#fw-hud") && !opts.hud) return
+    if (["SCRIPT", "STYLE", "svg"].includes(el.tagName)) return
+    const own = Array.from(el.childNodes).filter((n) => n.nodeType === 3).map((n) => n.textContent).join("").trim()
+    if (own.length < 2) return
+    const r = el.getBoundingClientRect()
+    if (r.width < 4 || r.height < 4) return
+    const o = seen(el)
+    if (o < 0.35) return
+    const size = parseFloat(getComputedStyle(el).fontSize) * (r.height / Math.max(1, el.offsetHeight || r.height))
+    texts.push({ el, r, text: own.replace(/\s+/g, " ").slice(0, 40), size })
+  })
+  for (const t of texts) {
+    const r = t.r
+    const inside = Math.max(0, Math.min(r.right, W) - Math.max(r.left, 0)) * Math.max(0, Math.min(r.bottom, H) - Math.max(r.top, 0))
+    const area = r.width * r.height
+    if (area > 0 && inside / area < 0.85 && inside / area > 0) out.push(["cut", t.text])
+    if (inside > 0 && t.size < H * opts.small) out.push(["small", t.text, Math.round(t.size)])
+    if (opts.captions && r.bottom > H * 0.83 && r.top < H * 0.97 && inside > 0 && !t.el.closest("#fw-hud")) out.push(["captions", t.text])
+  }
+  for (let i = 0; i < texts.length; i++) for (let j = i + 1; j < texts.length; j++) {
+    const a = texts[i], b = texts[j]
+    if (a.el.contains(b.el) || b.el.contains(a.el)) continue
+    const w = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left)
+    const h = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top)
+    if (w <= 0 || h <= 0) continue
+    const small = Math.min(a.r.width * a.r.height, b.r.width * b.r.height)
+    if (small > 0 && (w * h) / small > 0.25) out.push(["overlap", a.text, b.text])
+  }
+  return out
+}
+"""
+
+
+def picture_change(shots):
+    """Largest mean difference (0-255) between the given frames, at a small size."""
+    from PIL import Image, ImageChops, ImageStat
+    import io
+    images = [Image.open(io.BytesIO(x)).convert("L").resize((240, 136)) for x in shots]
+    worst = 0.0
+    for i in range(len(images)):
+        for j in range(i + 1, len(images)):
+            worst = max(worst, ImageStat.Stat(ImageChops.difference(images[i], images[j])).mean[0])
+    return worst
+
+
+def merge_spans(spans, end):
+    spans = sorted([max(0.0, a), min(end, b)] for a, b in spans if b > 0 and a < end)
+    merged = []
+    for a, b in spans:
+        if merged and a <= merged[-1][1] + 0.05:
+            merged[-1][1] = max(merged[-1][1], b)
+        else:
+            merged.append([a, b])
+    return merged
+
+
+def still_gaps(spans, duration, limit):
+    """The stretches longer than `limit` seconds in which nothing in the scene moves."""
+    gaps, at = [], 0.0
+    for a, b in merge_spans(spans, duration):
+        if a - at > limit:
+            gaps.append((round(at, 1), round(a, 1)))
+        at = max(at, b)
+    if duration - 0.6 - at > limit:
+        gaps.append((round(at, 1), round(duration, 1)))
+    return gaps
+
+
+async def inspect_scenes(project, timing, limit=5.0, step=1.0):
+    """Opens every scene without rendering it: where it stands still while the voice talks, and text that is
+    cut off by the frame, too small, hidden under the subtitles or on top of other text."""
+    server = FileServer(project, prepare_media(project))
+    play, browser = await open_browser()
+    captions = project.data.get("captions", {}) is not False and (project.data.get("captions") or {}).get("enabled", True) is not False
+    report = []
+    try:
+        for index, scene in enumerate(project.scenes):
+            context, page, errors, duration = await open_scene(browser, project, index, timing, True, 0.5, server)
+            entry = {"index": index, "duration": duration, "gaps": [], "layout": {}, "errors": []}
+            try:
+                spans = await page.evaluate("window.FW && FW.__activity ? FW.__activity() : [[0, 1e9]]")
+                # judge the scene itself, not the automatic camera life
+                await page.evaluate("document.querySelectorAll('*').forEach(r => { if (r.__fwDrift) r.__fwDrift = r.__fwDrift.filter(d => !d.auto) })")
+                spoken = sum(len(l.get("words") or []) for l in timing["scenes"][index]["lines"])
+                if not scene.get("static") and spoken and duration > limit + 1:
+                    for a, b in still_gaps(spans, duration, limit):
+                        # custom code or particles may still move things there: compare the pictures
+                        shots = []
+                        for at in (a + 0.3, (a + b) / 2, b - 0.3):
+                            await seek(page, at)
+                            shots.append(await page.screenshot(type="jpeg", quality=60))
+                        if picture_change(shots) < 3.5:
+                            entry["gaps"].append((a, b))
+                t = 0.4
+                while t < duration:
+                    await seek(page, t)
+                    for item in await page.evaluate(LAYOUT_JS, {"w": project.width, "h": project.height, "small": 0.0145, "captions": captions, "hud": True}):
+                        entry["layout"].setdefault(tuple(item), round(t, 1))
+                    t += step
+                entry["errors"] = dedupe(errors + await page.evaluate("window.__fwClock.errors()"))
+            except Exception as problem:
+                entry["errors"].append("inspect: " + str(problem)[:200])
+            await context.close()
+            report.append(entry)
+    finally:
+        await browser.close()
+        await play.stop()
+        server.close()
+    return report
+
+
+def print_inspection(project, report):
+    """Prints the findings. Returns the number of blocking ones (scenes frozen while the voice talks)."""
+    blocking = 0
+    words = {"cut": 'text cut off by the edge of the frame: "%s"', "small": 'text too small to read on a phone (%spx): "%s"',
+             "captions": 'text under the subtitles: "%s"', "overlap": 'text on top of other text: "%s" and "%s"'}
+    for entry in report:
+        where = "scene %d (%s)" % (entry["index"] + 1, project.scenes[entry["index"]]["file"])
+        for a, b in entry["gaps"]:
+            blocking += 1
+            print("  ERROR %s: nothing moves from %.1fs to %.1fs (%.0f s) while the voice talks" % (where, a, b, b - a))
+        shown = 0
+        for item, at in sorted(entry["layout"].items(), key=lambda kv: kv[1]):
+            if shown >= 4:
+                break
+            kind = item[0]
+            text = words[kind] % ((item[2], item[1]) if kind == "small" else item[1:]) if kind != "overlap" else words[kind] % (item[1], item[2])
+            print("  warn  %s at %.1fs: %s" % (where, at, text))
+            shown += 1
+        for error in entry["errors"][:3]:
+            print("  ERROR %s: %s" % (where, error[:220]))
+    if blocking:
+        print("Frozen stretches lose viewers. Put a move on the words said there: FW.enter(el, \"word\", \"pop\"), FW.focus(el, \"word\"),")
+        print("FW.count(el, 0, 100, \"word\"), a character action, or a new background. A scene that must hold still: \"static\": true.")
+    return blocking
+
+
+def command_inspect(args):
+    project = Project(args.project)
+    timing = ensure_timing(project)
+    report = asyncio.run(inspect_scenes(project, timing))
+    blocking = print_inspection(project, report)
+    print("Inspection: %d frozen stretch(es), %d layout warning(s)." % (blocking, sum(len(e["layout"]) for e in report)))
+    if blocking:
+        sys.exit(1)
 
 
 def contact_sheet(shots, output, columns, labels):
@@ -1913,6 +2082,8 @@ def main():
     p.add_argument("-o", "--output", required=True)
     p = sub.add_parser("lint")
     p.add_argument("project")
+    p = sub.add_parser("inspect")
+    p.add_argument("project")
     p = sub.add_parser("render")
     p.add_argument("project")
     p.add_argument("-o", "--output", required=True)
@@ -1950,7 +2121,7 @@ def main():
     p = sub.add_parser("doctor")
     p.add_argument("--quick", action="store_true", help="skip starting the browser")
     args = parser.parse_args()
-    {"doctor": command_doctor, "init": command_init, "voice": command_voice, "still": command_still, "board": command_board, "render": command_render, "lint": command_lint, "check": command_check, "scenes": command_scenes, "transcribe": command_transcribe, "cuts": command_cuts, "proxies": command_proxies, "beats": command_beats}[args.command](args)
+    {"doctor": command_doctor, "init": command_init, "voice": command_voice, "still": command_still, "board": command_board, "render": command_render, "lint": command_lint, "inspect": command_inspect, "check": command_check, "scenes": command_scenes, "transcribe": command_transcribe, "cuts": command_cuts, "proxies": command_proxies, "beats": command_beats}[args.command](args)
 
 
 if __name__ == "__main__":

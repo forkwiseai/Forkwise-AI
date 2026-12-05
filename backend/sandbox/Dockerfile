@@ -28,6 +28,9 @@ RUN pip install --no-cache-dir playwright==1.49.1 \
         fastapi uvicorn flask pillow python-docx python-pptx xlsxwriter reportlab pypdf yt-dlp \
         seaborn plotly scipy scikit-learn qrcode[pil] markdown jinja2 pyyaml tabulate edge-tts
 
+# The free Edge voice changes its protocol often: keep it at a version that still talks to it.
+RUN pip install --no-cache-dir -U "edge-tts>=7.4.2"
+
 # Word timings for voices that give none (Gemini, OpenAI) and transcripts of the user's footage. Optional.
 RUN pip install --no-cache-dir faster-whisper || true
 

@@ -1125,6 +1125,11 @@ async def video_tool(run, args):
     stamp = str(int(time.time() * 1000))
     if action in ("lint", "check"):
         ok, log = await video.run_engine(run, folder, ["lint", "."], 300)
+        if ok and (folder / "build" / "timing.json").exists():
+            # with the voices recorded, also open every scene: frozen stretches and text that overlaps or is cut off
+            seen, more = await video.run_engine(run, folder, ["inspect", "."], 600)
+            ok = ok and seen
+            log += "\n\n" + more
         return result(short(log, 12000) + ("" if ok else
                       "\n\nFix these before rendering: a render runs the same check first and will refuse to start."), ok=ok)
     if action == "voice":

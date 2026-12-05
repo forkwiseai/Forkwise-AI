@@ -217,6 +217,8 @@
   const FILTER = { blur: 0, brightness: 1, contrast: 1, saturate: 1, hue: 0, grayscale: 0, sepia: 0 }
   const tracks = new Map() // element -> { prop -> [segments] }
   const frameHooks = []
+  const busy = [] // [from, to] stretches where something moves that the tracks do not show (counters, typing, particles, custom code)
+  const markBusy = (a, b) => { if (isFinite(a)) busy.push([a, isFinite(b) ? b : 1e9]) }
   function resolve(target) {
     if (!target) return []
     if (typeof target === "string") return Array.from(document.querySelectorAll(target))
@@ -545,6 +547,7 @@
   }
   FW.typewriter = function (target, at = 0, perSecond = 18, caret = true) {
     at = T(at)
+    resolve(target).forEach((el) => markBusy(at, at + (el.textContent || "").length / perSecond))
     const el = resolve(target)[0]
     if (!el) return FW
     const full = el.textContent
@@ -561,6 +564,7 @@
   /** FW.count(el, from, to, at, dur, { decimals, prefix, suffix, persian, ease, separator }) */
   FW.count = function (target, from, to, at = 0, dur = 1.5, options = {}) {
     at = T(at)
+    markBusy(at, at + dur)
     const el = resolve(target)[0]
     if (!el) return FW
     const persian = options.persian !== undefined ? options.persian : scene.language === "fa"
@@ -684,6 +688,39 @@
       const before = FW.hudPrev[key]
       if (num(text) < num(before)) FW.fromTo(el, { color: "#ff5a5a" }, { color: getComputedStyle(el).color }, 0.2, 1.6)
     })
+  }
+
+  // ------------------------------------------------------------ activity (used by the video checks)
+  /** Stretches where FW itself moves something (tweens, keys, camera moves, counters, typing, clips). Ambient particles,
+      custom FW.onFrame code and the automatic camera life are not counted: the video check looks at the pixels there. */
+  FW.__activity = function () {
+    const spans = busy.slice()
+    for (const [, props] of tracks) for (const prop in props) for (const seg of props[prop]) if (seg.dur > 0) spans.push([seg.at, seg.at + seg.dur])
+    document.querySelectorAll("*").forEach((root) => {
+      const list = root.__fwCam
+      if (list) for (let i = 1; i < list.length; i++) {
+        const a = list[i - 1], b = list[i]
+        if (["x", "y", "zoom", "rotate", "shake"].some((k) => b[k] !== undefined && b[k] !== a[k]) || a.shake || b.shake) spans.push([a.t, b.t])
+      }
+      for (const d of root.__fwDrift || []) if (!d.auto) spans.push([d.at, d.at + d.dur])
+    })
+    document.querySelectorAll("video[data-at]").forEach((v) => { const at = Number(v.getAttribute("data-at")); spans.push([at, v.__fw && v.__fw.end != null ? v.__fw.end : 1e9]) })
+    return spans.filter((x) => x[1] > x[0]).sort((a, b) => a[0] - b[0])
+  }
+  /** Automatic camera life: a slow push across the scene and a small punch on every *keyword*, so no second is frozen.
+      Off with project.json "auto_motion": false or "static": true on a scene. */
+  FW.__autoMotion = function () {
+    if (scene.autoMotion === false) return
+    const root = document.querySelector("#stage") || document.body.firstElementChild
+    if (!root || root.id === "fw-hud") return
+    const length = scene.duration || FW.duration || 6
+    if (!root.__fwCam) FW.camera(root, [{ t: 0 }])
+    const drift = root.__fwDrift = root.__fwDrift || []
+    drift.push({ at: 0, dur: length, amount: 1.045, ease: "linear", auto: true })
+    for (const w of FW.keywords()) {
+      drift.push({ at: w.start, dur: 0.12, amount: 1.035, ease: "out", auto: true })
+      drift.push({ at: w.start + 0.12, dur: 0.6, amount: 1 / 1.035, ease: "inOut", auto: true })
+    }
   }
 
   // ------------------------------------------------------------ frame loop (called by the clock)

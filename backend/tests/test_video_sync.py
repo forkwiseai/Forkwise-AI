@@ -117,3 +117,31 @@ def test_an_entrance_lands_on_its_word(tmp_path):
     after = Image.open(tmp_path / "after.png").convert("RGB").getpixel((960, 540))
     assert before[0] < 60, before
     assert after[0] > 200 and after[1] < 60, after
+
+
+def test_still_gaps_find_long_stretches_without_moves():
+    m = load()
+    assert m.still_gaps([[0, 2], [2.5, 4]], 20, 5) == [(4.0, 20.0)]
+    assert m.still_gaps([[0, 3], [7, 9], [12, 19.5]], 20, 5) == []
+    assert m.still_gaps([], 4, 5) == []
+
+
+def test_inspect_refuses_a_scene_that_freezes_while_the_voice_talks(tmp_path):
+    """The box appears at 0.5 s and then nothing happens for the rest of a long line."""
+    pytest.importorskip("playwright")
+    long_line = " ".join(["word%d" % i for i in range(60)])
+    make(tmp_path, 'FW.fromTo("#box", { opacity: 0 }, { opacity: 1 }, 0, 0.5)')
+    data = json.loads((tmp_path / "project.json").read_text())
+    data["scenes"][0]["lines"] = [{"who": "narrator", "text": long_line}]
+    (tmp_path / "project.json").write_text(json.dumps(data))
+    done = subprocess.run([sys.executable, str(MOTION / "fwmotion.py"), "inspect", str(tmp_path)], capture_output=True, text=True, timeout=300)
+    text = done.stdout + done.stderr
+    if "chromium" in text.lower() and "executable" in text.lower():
+        pytest.skip("no browser here")
+    assert done.returncode == 1, text
+    assert "nothing moves" in text
+    # moving on the words fixes it
+    (tmp_path / "scenes" / "01.html").write_text((tmp_path / "scenes" / "01.html").read_text().replace(
+        "FW.fromTo(", 'FW.to("#box", { rotate: 360 }, "word1", 40, "linear"); FW.fromTo('))
+    done = subprocess.run([sys.executable, str(MOTION / "fwmotion.py"), "inspect", str(tmp_path)], capture_output=True, text=True, timeout=300)
+    assert "nothing moves" not in done.stdout, done.stdout
