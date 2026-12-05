@@ -28,6 +28,9 @@ RUN pip install --no-cache-dir playwright==1.49.1 \
         fastapi uvicorn flask pillow python-docx python-pptx xlsxwriter reportlab pypdf yt-dlp \
         seaborn plotly scipy scikit-learn qrcode[pil] markdown jinja2 pyyaml tabulate edge-tts
 
+# Word timings for voices that give none (Gemini, OpenAI) and transcripts of the user's footage. Optional.
+RUN pip install --no-cache-dir faster-whisper || true
+
 RUN mkdir -p /home/agent /opt/forkwise /workspace && chmod 1777 /home/agent /workspace
 COPY shot.py /opt/forkwise/shot.py
 COPY browser.py /opt/forkwise/browser.py

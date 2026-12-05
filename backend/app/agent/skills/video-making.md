@@ -92,9 +92,17 @@ Use `todo_write`: one item per chapter or group of scenes, plus storyboard, draf
 ```
 - `lines` play one after another from `voice_start` (default 0.4 s), `pause` after each (0.35 s); `at` fixes a start time.
   A scene lasts at least until its last line ends + 0.6 s, or `duration` if longer.
-- Voices: Persian `fa-IR-FaridNeural` (male), `fa-IR-DilaraNeural` (female); children = female or male voice with `pitch` +30..+50Hz and a slightly faster `rate`.
+- Voices. Free (Edge, always available): Persian `fa-IR-FaridNeural` (male), `fa-IR-DilaraNeural` (female); children = female or male voice with `pitch` +30..+50Hz and a slightly faster `rate`.
   English: `en-US-AndrewMultilingualNeural`, `en-US-AvaMultilingualNeural`, `en-US-AnaNeural` (child), `en-GB-RyanNeural`.
   Arabic `ar-SA-HamedNeural`/`ar-SA-ZariyahNeural`, Turkish `tr-TR-AhmetNeural`/`tr-TR-EmelNeural`.
+  More natural, acted voices with the user's own key (from Settings > Secrets; `video` action `doctor` says which keys exist):
+  Google AI Studio / Gemini (`GEMINI_API_KEY`): `{"voice": "Kore", "style": "warm, a storyteller, slow at the twist"}`; voices Kore, Puck, Charon,
+  Fenrir, Aoede, Zephyr, Orus, Leda, Callirrhoe, Algieba, Despina and more; speaks Persian; `style` is said in plain words.
+  ElevenLabs (`ELEVENLABS_API_KEY`): `{"provider": "elevenlabs", "voice": "<voice id>", "stability": 0.4}`, exact word timings.
+  OpenAI (`OPENAI_API_KEY`): `{"voice": "coral", "style": "excited"}` (alloy ash ballad coral echo fable nova onyx sage shimmer verse).
+  If a service fails or its limit is reached, the line falls back to the free Edge voice for the language, and if no voice works at all the
+  video is made with estimated timing and the subtitles are forced on and enlarged, so it still tells the story. The `voice` log says which
+  service spoke each line; tell the user when a fallback happened. Word timings for Gemini and OpenAI are aligned to the real recording.
 - Transitions (`type`): cut, fade, fadeblack, fadewhite, dissolve, wipeleft/right/up/down, slideleft/right/up/down,
   smoothleft/right, circleopen, circleclose, radial, zoomin, pixelize, hblur, coverleft/right, revealleft/right.
   Use cuts and short fades most of the time; a special transition only at chapter changes.

@@ -33,6 +33,9 @@ import sys
 import time
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import voices  # noqa: E402
+
 HERE = Path(__file__).resolve().parent
 ENGINE_FILES = ("clock.js", "fw.js", "character.js", "scenery.js", "fx.js")
 ENGINE = "fwmotion-1"
@@ -192,12 +195,17 @@ class Project:
         spec = voices.get(who) or voices.get("narrator") or {}
         if isinstance(spec, str):
             spec = {"voice": spec}
-        return {
+        out = {
             "voice": spec.get("voice") or DEFAULT_VOICES.get(self.language, DEFAULT_VOICES["en"]),
             "rate": spec.get("rate", self.data.get("rate", "+0%")),
             "pitch": spec.get("pitch", "+0Hz"),
             "volume": float(spec.get("volume", 1.0)),
         }
+        # Gemini (Google AI Studio), ElevenLabs and OpenAI voices: "provider", a "style" said in words, a "model"
+        for extra in ("provider", "style", "model", "stability", "expressive", "fallback"):
+            if spec.get(extra) is not None:
+                out[extra] = spec[extra]
+        return out
 
     def timing(self):
         path = self.build / "timing.json"
@@ -306,6 +314,7 @@ def make_voices(project):
     folder.mkdir(exist_ok=True)
     result = {"key": project.voice_key(), "scenes": [], "silent": False}
     missing_service = None
+    notes, providers = [], {}
     for index, scene in enumerate(project.scenes):
         lines = scene.get("lines") or []
         at = float(scene.get("voice_start", 0.4))
@@ -322,7 +331,8 @@ def make_voices(project):
                 spec["rate"] = line["rate"]
             if line.get("pitch"):
                 spec["pitch"] = line["pitch"]
-            key = hashlib.sha1(json.dumps([text, spec["voice"], spec["rate"], spec["pitch"]], ensure_ascii=False).encode()).hexdigest()[:16]
+            extra = [spec.get(k) for k in ("provider", "style", "model", "stability", "expressive")]
+            key = hashlib.sha1(json.dumps([text, spec["voice"], spec["rate"], spec["pitch"]] + ([extra] if any(extra) else []), ensure_ascii=False).encode()).hexdigest()[:16]
             audio = folder / (key + ".mp3")
             info = folder / (key + ".json")
             if audio.exists() and info.exists():
@@ -334,11 +344,14 @@ def make_voices(project):
                 length = 0
                 if not missing_service:
                     try:
-                        words = asyncio.run(tts(text, spec, audio))
+                        words, used = voices.synthesize(text, spec, audio, project.language,
+                                                        fallback_voice=DEFAULT_VOICES.get(project.language.split("-")[0], DEFAULT_VOICES["en"]),
+                                                        log=lambda message: notes.append(message))
                         length = media_length(audio)
                         real = length > 0
+                        providers[used] = providers.get(used, 0) + 1
                     except Exception as problem:
-                        missing_service = str(problem)[:160]
+                        missing_service = str(problem)[:300]
                 if not real:
                     words, length = estimate(text, spec["rate"])
                     run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "anullsrc=r=24000:cl=mono", "-t", str(round(length, 2)), "-c:a", "libmp3lame", str(audio)])
@@ -358,8 +371,13 @@ def make_voices(project):
         need = (out[-1]["end"] + float(scene.get("tail", 0.6))) if out else 0
         duration = max(float(scene.get("duration") or 0), need, 0.5)
         result["scenes"].append({"duration": round(duration, 3), "lines": out})
+    if providers:
+        result["providers"] = providers
+    if notes:
+        result["notes"] = sorted(set(notes))[:6]
     if missing_service:
-        result["warning"] = "The voice service was not reachable (" + missing_service + "). Lines are silent with estimated timing."
+        result["warning"] = ("No voice service could speak (" + missing_service + "). Lines are silent with estimated timing, "
+                             "and the subtitles are always burned in so the video still tells the story.")
     (project.build / "timing.json").write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
     return result
 
@@ -793,12 +811,15 @@ def ass_color(hex_color, alpha=0):
     return "&H%02X%s%s%s" % (alpha, h[4:6], h[2:4], h[0:2])
 
 
-def write_captions(project, timeline, out_ass, out_srt):
+def write_captions(project, timeline, out_ass, out_srt, silent=False):
     settings = project.data.get("captions", {})
-    if settings is False or (isinstance(settings, dict) and settings.get("enabled") is False):
+    if (settings is False or (isinstance(settings, dict) and settings.get("enabled") is False)) and not silent:
         return None
     if not isinstance(settings, dict):
         settings = {}
+    if silent:
+        # no voice could be made: the subtitles carry the story, so they are always on and a little bigger
+        settings = dict(settings, size=int(settings.get("size") or min(project.width, project.height) * 0.078))
     vertical = project.height > project.width
     style = settings.get("style", "reveal")
     dim = settings.get("dim", "#9a9aa6")
@@ -1021,7 +1042,7 @@ def assemble(project, timing, results, indexes, draft, output):
                 if position:
                     entry[key] = position[0]["start"] + (position[0]["duration"] if key == "end" else 0)
         music.append(entry)
-    ass = write_captions(project, timeline, work / "captions.ass", output.with_suffix(".srt"))
+    ass = write_captions(project, timeline, work / "captions.ass", output.with_suffix(".srt"), silent=bool(timing.get("silent")))
     post = current
     if ass:
         fonts = HERE / "fonts"
@@ -1114,6 +1135,10 @@ def command_render(args):
     timing = ensure_timing(project)
     if timing.get("warning"):
         print("WARNING: " + timing["warning"])
+    if timing.get("providers"):
+        print("Voices made with: " + ", ".join("%s (%d lines)" % kv for kv in sorted(timing["providers"].items())))
+    for message in timing.get("notes") or []:
+        print("NOTE: " + message)
     indexes = parse_range(args.scenes, len(project.scenes))
     print("Rendering %d scene(s) at %dx%d, %d fps%s..." % (len(indexes), project.width, project.height, project.fps, " (draft: half size, half fps)" if args.draft else ""), flush=True)
     results = asyncio.run(render_scenes(project, timing, args.draft, indexes, args.workers))
@@ -1136,7 +1161,9 @@ def command_render(args):
     if not args.draft:
         print("Source: " + zip_source(project, output).name)
     if timing.get("silent"):
-        print("WARNING: some voice lines are silent (voice service not reachable).")
+        print("WARNING: some voice lines are silent (no voice service could speak). Subtitles were burned in so the story still reads.")
+    for message in timing.get("notes") or []:
+        print("NOTE: " + message)
     if problems:
         print("There were %d page error(s). Fix them in the scene files and render again." % problems)
 
@@ -1483,6 +1510,11 @@ def phrase_spoken(want, spoken):
     return False
 
 
+def voices_spec_items(table):
+    for who, spec in (table or {}).items():
+        yield who, ({"voice": spec} if isinstance(spec, str) else dict(spec or {}))
+
+
 def lint_project(folder):
     """Static check of a project before anything is rendered. Returns a list of
     {level, where, what, fix}. level is 'error' (render is refused) or 'warn'."""
@@ -1502,6 +1534,11 @@ def lint_project(folder):
     voices = data.get("voices") or {}
 
     # --- project.json ------------------------------------------------
+    for who, spec in voices_spec_items(voices):
+        service = globals()["voices"].provider_of(spec)
+        if service != "edge" and not globals()["voices"].key(service):
+            note("voices.%s" % who, '"%s" is a %s voice but no %s key is in the secrets' % (spec.get("voice"), service, service),
+                 "It will fall back to the free Edge voice. Ask the user to add the key in Settings > Secrets, or pick an Edge voice.")
     total = 0.0
     spoken = 0
     referenced = set()
@@ -1817,6 +1854,8 @@ def doctor_checks(deep=True):
                 fix = "The browser does not match the installed playwright package. Run: python3 -m playwright install chromium (do not upgrade playwright by hand)."
             add("chromium starts and draws", False, problem, fix)
     add("edge-tts (voices)", importlib.util.find_spec("edge_tts") is not None, "installed" if importlib.util.find_spec("edge_tts") else "not installed", "pip install edge-tts", required=False)
+    for name, label in (("gemini", "Gemini voices (GEMINI_API_KEY)"), ("elevenlabs", "ElevenLabs voices (ELEVENLABS_API_KEY)"), ("openai", "OpenAI voices (OPENAI_API_KEY)")):
+        add(label, bool(voices.key(name)), "key found" if voices.key(name) else "no key", "Add the key in Settings > Secrets to use these voices.", required=False)
     add("pillow (images)", importlib.util.find_spec("PIL") is not None, "", "pip install pillow", required=False)
     add("numpy", importlib.util.find_spec("numpy") is not None, "", "pip install numpy", required=False)
     add("faster-whisper (transcripts)", importlib.util.find_spec("faster_whisper") is not None, "", "pip install faster-whisper (only needed to edit the user's own footage)", required=False)
