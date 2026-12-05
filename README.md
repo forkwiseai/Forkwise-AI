@@ -9,7 +9,7 @@
 Describe the app, site or fix you want. Forkwise plans it, writes the code on its own computer, runs it, opens it in a browser, tests it and keeps going until it actually works.
 
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-2bb673?style=flat-square)](LICENSE)
-[![GitHub stars](https://img.shields.io/github/stars/hoomanyyy/Forkwise-AI?style=flat-square&color=7c5cff)](https://github.com/hoomanyyy/Forkwise-AI/stargazers)
+[![GitHub stars](https://img.shields.io/github/stars/forkwiseai/Forkwise-AI?style=flat-square&color=7c5cff)](https://github.com/forkwiseai/Forkwise-AI/stargazers)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-f59e0b?style=flat-square)](CONTRIBUTING.md)
 [![Website](https://img.shields.io/badge/try%20it-forkwiseai.com-1a1915?style=flat-square)](https://forkwiseai.com)
 
@@ -148,7 +148,7 @@ Built in are **explore**, **general**, **reviewer** and **tester**; read-only he
 You need **Python 3.11+**, **Node.js 20+** and a key from any OpenAI-compatible provider (or a local Ollama).
 
 ```bash
-git clone https://github.com/hoomanyyy/Forkwise-AI forkwise
+git clone https://github.com/forkwiseai/Forkwise-AI forkwise
 cd forkwise/backend
 cp .env.example .env
 ```
@@ -190,7 +190,7 @@ Set `SANDBOX=docker`. Each chat then runs in its own container, limited by `SAND
 On Ubuntu or Debian (or a dnf-based distribution), with a domain pointed at the server:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/hoomanyyy/Forkwise-AI/main/backend/deploy/install.sh -o install.sh
+curl -fsSL https://raw.githubusercontent.com/forkwiseai/Forkwise-AI/main/backend/deploy/install.sh -o install.sh
 sudo LLM_API_KEY=sk-... LLM_MODELS="model-id=Label" \
   bash install.sh --api-domain api.example.com --site https://example.com
 ```
@@ -284,7 +284,7 @@ This repository is the **Forkwise core**: everything you need to run your own Fo
 
 ## 🤝 Contributing
 
-Bug fixes, new skills, new tools, docs and translations are all welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) to get set up, then pick an [issue](https://github.com/hoomanyyy/Forkwise-AI/issues) or open one to discuss your idea. Small pull requests are merged fastest.
+Bug fixes, new skills, new tools, docs and translations are all welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) to get set up, then pick an [issue](https://github.com/forkwiseai/Forkwise-AI/issues) or open one to discuss your idea. Small pull requests are merged fastest.
 
 Found a security problem? Please report it privately, see [SECURITY.md](SECURITY.md).
 
@@ -294,8 +294,8 @@ Found a security problem? Please report it privately, see [SECURITY.md](SECURITY
 
 If Forkwise saves you time, **star the repo**. It helps more people find it, and it keeps us building in the open.
 
-<a href="https://star-history.com/#hoomanyyy/Forkwise-AI&Date">
-  <img src="https://api.star-history.com/svg?repos=hoomanyyy/Forkwise-AI&type=Date" alt="Star history" width="600">
+<a href="https://star-history.com/#forkwiseai/Forkwise-AI&Date">
+  <img src="https://api.star-history.com/svg?repos=forkwiseai/Forkwise-AI&type=Date" alt="Star history" width="600">
 </a>
 
 <br>

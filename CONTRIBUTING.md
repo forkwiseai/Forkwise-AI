@@ -4,7 +4,7 @@ Thanks for helping. Forkwise is built in the open and every fix, skill, tool, do
 
 ## Ways to help
 
-- **Report a bug.** Open an [issue](https://github.com/hoomanyyy/Forkwise-AI/issues/new/choose) with the steps, what you expected and what happened. Screenshots and the model you used help a lot.
+- **Report a bug.** Open an [issue](https://github.com/forkwiseai/Forkwise-AI/issues/new/choose) with the steps, what you expected and what happened. Screenshots and the model you used help a lot.
 - **Suggest a feature.** Open an issue first so we can agree on the shape before you write code.
 - **Write a skill.** Skills are Markdown playbooks in [`backend/app/agent/skills/`](backend/app/agent/skills). A good skill is a short, opinionated method a senior engineer would follow, with a clear "use this when" line at the top.
 - **Improve the docs.** The docs live in [`frontend/src/content/docs.js`](frontend/src/content/docs.js) and are published at [forkwiseai.com/docs](https://forkwiseai.com/docs).
