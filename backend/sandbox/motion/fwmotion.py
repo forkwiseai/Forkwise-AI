@@ -1445,7 +1445,8 @@ async def inspect_scenes(project, timing, limit=5.0, step=1.0):
             try:
                 spans = await page.evaluate("window.FW && FW.__activity ? FW.__activity() : [[0, 1e9]]")
                 # judge the scene itself, not the automatic camera life
-                await page.evaluate("document.querySelectorAll('*').forEach(r => { if (r.__fwDrift) r.__fwDrift = r.__fwDrift.filter(d => !d.auto) })")
+                # judge what is in the scene, not the camera: a camera drifting over a still picture is still a still picture
+                await page.evaluate("document.querySelectorAll('*').forEach(r => { if (r.__fwDrift) r.__fwDrift.length = 0; if (r.__fwCam) r.__fwCam.splice(0, r.__fwCam.length, { t: 0, x: 0, y: 0, zoom: 1, rotate: 0, shake: 0 }) })")
                 spoken = sum(len(l.get("words") or []) for l in timing["scenes"][index]["lines"])
                 if not scene.get("static") and spoken and duration > limit + 1:
                     for a, b in still_gaps(spans, duration, limit):
@@ -1684,6 +1685,21 @@ def voices_spec_items(table):
         yield who, ({"voice": spec} if isinstance(spec, str) else dict(spec or {}))
 
 
+SCRIPTS = {"hangul": r"[\uac00-\ud7af\u1100-\u11ff]", "cyrillic": r"[\u0400-\u04ff]", "cjk": r"[\u4e00-\u9fff\u3040-\u30ff]",
+           "devanagari": r"[\u0900-\u097f]", "greek": r"[\u0370-\u03ff]", "hebrew": r"[\u0590-\u05ff]", "thai": r"[\u0e00-\u0e7f]"}
+OWN_SCRIPTS = {"ko": "hangul", "ru": "cyrillic", "uk": "cyrillic", "zh": "cjk", "ja": "cjk", "hi": "devanagari", "el": "greek", "he": "hebrew", "th": "thai"}
+
+
+def foreign_script(text, language):
+    """Words written in an alphabet the video's language does not use (a common slip of weaker models)."""
+    own = OWN_SCRIPTS.get((language or "en").split("-")[0])
+    found = []
+    for name, pattern in SCRIPTS.items():
+        if name != own:
+            found += [w for w in re.findall(r"\S*" + pattern + r"\S*", text)]
+    return found
+
+
 def lint_project(folder):
     """Static check of a project before anything is rendered. Returns a list of
     {level, where, what, fix}. level is 'error' (render is refused) or 'warn'."""
@@ -1788,6 +1804,19 @@ def lint_project(folder):
                 "Call FW directly from the scene. Only FW is driven by the render clock, so a home-made "
                 "copy renders nothing or renders the same frame every time.")
 
+        for number, line in enumerate(scene.get("lines") or [], 1):
+            raw = line if isinstance(line, str) else str(line.get("text") or "")
+            alien = foreign_script(raw, language)
+            if alien:
+                bad(where + " line %d" % number, "has words in another alphabet: " + ", ".join(alien[:6]),
+                    "The voice will read them wrongly or skip them. Rewrite them in the video's language.")
+            latin = [w for w in re.findall(r"[A-Za-zÀ-ÿ]{3,}", raw) if not w.isupper()] if language in ("fa", "ar", "ur", "ps") else []
+            if latin:
+                note(where + " line %d" % number, "Latin words in a %s line: %s" % (language, ", ".join(sorted(set(latin))[:6])),
+                     "Keep only names the viewer should hear in English; translate the rest.")
+            if len(raw.split()) > 45:
+                note(where + " line %d" % number, "one line of %d words" % len(raw.split()),
+                     "Split it into lines of one or two sentences and mark the words that carry a picture with *stars*, so moves can land on them.")
         spoken = []
         for line in scene.get("lines") or []:
             raw = line if isinstance(line, str) else str(line.get("text") or "")

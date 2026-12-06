@@ -204,7 +204,10 @@ survived" â†’ the others fade and the camera flies to the two; "you say *no*" â†
 8. **A render refuses any scene that stands still for more than 5 s while the voice talks.** `video lint` (once the voices are
    recorded) and every render open each scene and look: frozen stretches are errors; text cut off by the frame, too small for a
    phone, under the subtitles or on top of other text are warnings to fix. Plan the moves for the whole length of the narration,
-   not only its first seconds: a 35 s scene needs 15-25 beats. Ambient particles or a slow drift do not count as a beat.
+   not only its first seconds: a 35 s scene needs 15-25 beats. Ambient particles, a slow camera drift, a gentle bob or a
+   slow fade do not count as a beat; a beat is a clear change done within a few seconds, landed on a word.
+   Write each line as one or two sentences, never a paragraph, and only in the video's language: a word in another
+   alphabet is refused and Latin words in a Persian line are flagged.
 9. Every scene gets automatic camera life (a slow push and a small punch on each `*keyword*`), so no frame is ever dead.
    Turn it off with `"auto_motion": false` (project or scene) or `"static": true`. It adds to your moves; it never replaces them.
 10. Text: titles at least 4.5% of the frame height, labels at least 2.5%. Keep the bottom 17% free for the subtitles.

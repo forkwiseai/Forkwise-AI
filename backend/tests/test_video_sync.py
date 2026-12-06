@@ -145,3 +145,29 @@ def test_inspect_refuses_a_scene_that_freezes_while_the_voice_talks(tmp_path):
         "FW.fromTo(", 'FW.to("#box", { rotate: 360 }, "word1", 40, "linear"); FW.fromTo('))
     done = subprocess.run([sys.executable, str(MOTION / "fwmotion.py"), "inspect", str(tmp_path)], capture_output=True, text=True, timeout=300)
     assert "nothing moves" not in done.stdout, done.stdout
+
+
+def test_words_in_another_alphabet_are_refused(tmp_path):
+    make(tmp_path, 'FW.enter("#box", "nobody")')
+    data = json.loads((tmp_path / "project.json").read_text())
+    data["language"] = "fa"
+    data["scenes"][0]["lines"] = [{"text": "این بود 제국 آرش و زنگ‌های Банк‌ها"}]
+    (tmp_path / "project.json").write_text(json.dumps(data))
+    problems = errors(load().lint_project(tmp_path))
+    assert any("another alphabet" in p["what"] for p in problems)
+
+
+def test_a_slow_drift_is_not_a_beat(tmp_path):
+    """A scene whose only motion after its opening is a 15 px bob and a slow camera drift is still frozen."""
+    pytest.importorskip("playwright")
+    long_line = " ".join(["word%d" % i for i in range(60)])
+    make(tmp_path, 'FW.fromTo("#box", { opacity: 0 }, { opacity: 1 }, 0, 0.5);'
+                   'FW.keys("#box", [{ t: 0, y: 0 }, { t: 10, y: -15 }, { t: 20, y: 10 }, { t: 30, y: 0 }]);'
+                   'FW.camera("#stage", [{ t: 0, zoom: 1 }, { t: 15, zoom: 1.1, x: -60 }, { t: 30, zoom: 1.15 }])')
+    data = json.loads((tmp_path / "project.json").read_text())
+    data["scenes"][0]["lines"] = [{"who": "narrator", "text": long_line}]
+    (tmp_path / "project.json").write_text(json.dumps(data))
+    done = subprocess.run([sys.executable, str(MOTION / "fwmotion.py"), "inspect", str(tmp_path)], capture_output=True, text=True, timeout=300)
+    if "chromium" in (done.stdout + done.stderr).lower() and "executable" in (done.stdout + done.stderr).lower():
+        pytest.skip("no browser here")
+    assert "nothing moves" in done.stdout, done.stdout

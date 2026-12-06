@@ -510,9 +510,13 @@
   FW.entrances = Object.keys(ENTER)
   /** FW.enter(el, at, "pop" | "slam" | "stamp" | "rise" | "drop" | "left" | "right" | "blur" | "zoom" | "flip" | "glow" | "fade", dur)
       at may be a word: FW.enter("#no", "no", "slam"). Several elements get a 0.06 s stagger. */
-  FW.enter = function (target, at, kind = "pop", dur, gap = 0.06) {
+  FW.enter = function (target, at, kind = "pop", dur, gap = 0.06, more) {
+    // forgiving about argument order: an easing name or a second kind where the gap goes
+    let ease
+    if (typeof gap === "string") { if (ENTER[gap] && !ENTER[kind]) kind = gap; else ease = gap; gap = typeof more === "number" ? more : 0.06 }
+    if (!ENTER[kind]) console.warn('FW.enter: unknown kind "' + kind + '", using "pop". Kinds: ' + FW.entrances.join(", "))
     const e = ENTER[kind] || ENTER.pop
-    FW.stagger(target, T(at), gap, (el, t) => FW.fromTo(el, e[0], e[1], t, dur || (kind === "drop" ? 0.8 : 0.5), e[2]))
+    FW.stagger(target, T(at), Number(gap) || 0, (el, t) => FW.fromTo(el, e[0], e[1], t, dur || (kind === "drop" ? 0.8 : 0.5), ease || e[2]))
     return FW
   }
   /** FW.exit(el, at, kind, dur): the reverse of FW.enter. */
@@ -582,8 +586,18 @@
   /** FW.particles(canvas, { kind: "snow"|"confetti"|"sparkle"|"dust"|"bubbles"|"rain"|"leaves"|"stars", count, color, colors, size, speed, wind, seed, from, to })
       Drawn on a <canvas> that fills its box. Positions are computed from time, so frames are exact. */
   FW.particles = function (target, options = {}) {
-    const canvas = resolve(target)[0]
+    let canvas = resolve(target)[0]
     if (!canvas) return FW
+    if (!canvas.getContext) {
+      // given a container (often "#stage"): lay a full-size canvas over it instead of failing the whole scene
+      const layer = document.createElement("canvas")
+      layer.style.cssText = "position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:" + (options.z || 5)
+      layer.width = FW.width
+      layer.height = FW.height
+      if (getComputedStyle(canvas).position === "static") canvas.style.position = "relative"
+      canvas.appendChild(layer)
+      canvas = layer
+    }
     const kind = options.kind || "dust"
     const count = options.count || 80
     const colors = options.colors || [options.color || (kind === "rain" ? "rgba(180,200,255,.6)" : "#ffffff")]
@@ -695,12 +709,31 @@
       custom FW.onFrame code and the automatic camera life are not counted: the video check looks at the pixels there. */
   FW.__activity = function () {
     const spans = busy.slice()
-    for (const [, props] of tracks) for (const prop in props) for (const seg of props[prop]) if (seg.dur > 0) spans.push([seg.at, seg.at + seg.dur])
+    // a beat is a change a viewer notices: a gentle 15 px bob or a slow 0.1 fade is ambience, not a beat
+    const floor = { x: 40, y: 40, rotate: 15, scale: 0.12, scaleX: 0.12, scaleY: 0.12, opacity: 0.35, blur: 4, brightness: 0.3, skewX: 10, skewY: 10 }
+    const rest = { scale: 1, scaleX: 1, scaleY: 1, opacity: 1, brightness: 1 }
+    for (const [, props] of tracks) for (const prop in props) {
+      let last = rest[prop] !== undefined ? rest[prop] : 0
+      for (const seg of props[prop]) {
+        const a = seg.from !== undefined ? seg.from : last
+        const b = seg.to !== undefined ? seg.to : a
+        last = b
+        if (!(seg.dur > 0)) continue
+        const na = parseFloat(a), nb = parseFloat(b)
+        const change = Math.abs(nb - na)
+        // big enough, and quick enough to read as a move (a 20 s crawl is a drift)
+        const big = floor[prop] === undefined || isNaN(na) || isNaN(nb) || (change >= floor[prop] && (seg.dur <= 4 || change >= 3 * floor[prop]))
+        if (big) spans.push([seg.at, seg.at + seg.dur])
+      }
+    }
     document.querySelectorAll("*").forEach((root) => {
       const list = root.__fwCam
       if (list) for (let i = 1; i < list.length; i++) {
         const a = list[i - 1], b = list[i]
-        if (["x", "y", "zoom", "rotate", "shake"].some((k) => b[k] !== undefined && b[k] !== a[k]) || a.shake || b.shake) spans.push([a.t, b.t])
+        const d = (k, base) => Math.abs((b[k] !== undefined ? b[k] : a[k] !== undefined ? a[k] : base) - (a[k] !== undefined ? a[k] : base))
+        // a shot change, not a slow drift: a clear zoom or pan done within 3 s, or a real shake
+        const shot = (d("zoom", 1) >= 0.15 || d("x", 0) >= 150 || d("y", 0) >= 150 || d("rotate", 0) >= 10) && b.t - a.t <= 3
+        if (shot || (a.shake || 0) >= 8 || (b.shake || 0) >= 8) spans.push([a.t, b.t])
       }
       for (const d of root.__fwDrift || []) if (!d.auto) spans.push([d.at, d.at + d.dur])
     })
