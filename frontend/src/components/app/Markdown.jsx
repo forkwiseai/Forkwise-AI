@@ -5,6 +5,7 @@ import remarkMath from "remark-math"
 import rehypeKatex from "rehype-katex"
 import rehypeHighlight from "rehype-highlight"
 import { Check, Copy } from "lucide-react"
+import AnswerBlock, { BLOCKS } from "./AnswerBlocks"
 import "highlight.js/styles/github-dark.css"
 import "katex/dist/katex.min.css"
 
@@ -22,6 +23,7 @@ function CodeBlock({ children }) {
   const className = (child && child.props && child.props.className) || ""
   const language = (className.match(/language-([\w-]+)/) || [])[1] || "text"
   const code = textOf(child)
+  if (BLOCKS.has(language)) return <AnswerBlock kind={language} text={code.replace(/\n$/, "")} />
 
   function copy() {
     navigator.clipboard.writeText(code.replace(/\n$/, ""))

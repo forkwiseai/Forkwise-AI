@@ -119,3 +119,8 @@
   .fw .fw-auth-top, .fw .fw-auth-foot { padding-inline: 18px; }
 }
 .fw .fw-brand { display: inline-flex; align-items: center; gap: 9px; font-weight: 600; font-size: 14.5px; letter-spacing: -0.015em; color: var(--tx); }
+.fw .fw-first-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 18px; }
+.fw .fw-first-grid .fw-choice { min-height: 0; padding: 14px; }
+.fw .fw-first-grid .fw-choice small { font-size: 12.5px; }
+@media (max-width: 760px) { .fw .fw-first-grid { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 460px) { .fw .fw-first-grid { grid-template-columns: 1fr; } }

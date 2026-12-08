@@ -280,3 +280,111 @@ body.dragging .fw .fw-panel, body.dragging .fw .fw-panel-inner, body.dragging .f
 .fw .fw-proof-list li.is-bad svg { color: var(--amber); }
 .fw .fw-proof-links { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 10px; font-size: 13px; }
 .fw .fw-proof-links a { display: inline-flex; align-items: center; gap: 5px; color: var(--accent); }
+
+/* Rich answer blocks */
+.fw .fw-ab-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 4px; }
+.fw .fw-ab-button { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border: 1px solid var(--line-2); border-radius: 999px; background: var(--bg-1); color: var(--tx-2); font-size: 13.5px; transition: background-color var(--t-fast) ease, border-color var(--t-fast) ease !important; }
+.fw .fw-ab-button:hover:not(:disabled) { background: var(--hover); border-color: var(--accent-line, var(--line-2)); color: var(--tx); }
+.fw .fw-ab-button:disabled { opacity: .55; cursor: default; }
+.fw .fw-ab-button svg { color: var(--tx-4); flex: none; }
+.fw .fw-ab-callout { display: flex; gap: 10px; align-items: flex-start; margin: 12px 0; padding: 11px 14px; border-radius: 12px; border: 1px solid var(--line-2); background: var(--bg-1); }
+.fw .fw-ab-callout svg { flex: none; margin-top: 3px; }
+.fw .fw-ab-callout p { margin: 0; }
+.fw .fw-ab-callout p + p { margin-top: 4px; }
+.fw .fw-ab-callout.is-tip svg, .fw .fw-ab-callout.is-note svg { color: var(--accent); }
+.fw .fw-ab-callout.is-warning { border-color: color-mix(in srgb, var(--amber) 40%, var(--line-2)); }
+.fw .fw-ab-callout.is-warning svg { color: var(--amber); }
+.fw .fw-ab-callout.is-success { border-color: color-mix(in srgb, var(--ok) 40%, var(--line-2)); }
+.fw .fw-ab-callout.is-success svg { color: var(--ok); }
+.fw .fw-ab-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 12px 0; }
+.fw .fw-ab-stat { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border-radius: 12px; background: var(--bg-2, var(--hover)); }
+.fw .fw-ab-stat-label { font-size: 12.5px; color: var(--tx-3); }
+.fw .fw-ab-stat-value { font-size: 22px; font-weight: 600; color: var(--tx); font-variant-numeric: tabular-nums; }
+.fw .fw-ab-stat-note { font-size: 12px; color: var(--tx-3); }
+.fw .fw-ab-steps { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 8px; }
+.fw .fw-ab-steps li { display: flex; gap: 10px; align-items: flex-start; }
+.fw .fw-ab-step-n { flex: none; display: grid; place-items: center; width: 22px; height: 22px; margin-top: 1px; border-radius: 50%; background: var(--hover); color: var(--tx-2); font-size: 12px; font-weight: 600; }
+.fw .fw-ab-chart { margin: 12px 0; padding: 12px 14px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--bg-1); max-width: 680px; }
+.fw .fw-ab-chart figcaption { font-size: 13.5px; font-weight: 500; color: var(--tx-2); margin-bottom: 6px; }
+.fw .fw-ab-chart svg { width: 100%; height: auto; display: block; }
+.fw .fw-ab-grid { stroke: var(--line-2); stroke-width: 1; }
+.fw .fw-ab-axis { fill: var(--tx-3); font-size: 11px; font-family: var(--font); }
+.fw .fw-ab-legend { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 6px; font-size: 12.5px; color: var(--tx-3); }
+.fw .fw-ab-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-inline-end: 5px; vertical-align: -1px; }
+.fw .fw-ab-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; margin: 12px 0; }
+.fw .fw-ab-card { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--bg-1); color: inherit; text-decoration: none; }
+.fw a.fw-ab-card:hover { background: var(--hover); }
+.fw .fw-ab-card strong { font-weight: 600; font-size: 14px; color: var(--tx); }
+.fw .fw-ab-card span { font-size: 13px; color: var(--tx-2); }
+.fw .fw-ab-card em { font-style: normal; font-size: 12px; color: var(--tx-4); }
+.fw .fw-ab-raw { white-space: pre-wrap; font-size: 12.5px; color: var(--tx-3); }
+
+/* Database pane */
+.fw .fw-db { display: grid; grid-template-columns: minmax(180px, 240px) minmax(0, 1fr); height: 100%; min-height: 0; }
+.fw .fw-db-side { border-inline-end: 1px solid var(--line-2); overflow: auto; padding: 8px; font-size: 13px; }
+.fw .fw-db-side-head { display: flex; align-items: center; justify-content: space-between; padding: 2px 4px 8px; color: var(--tx-3); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+.fw .fw-db-file { margin-bottom: 10px; }
+.fw .fw-db-file-name { display: flex; align-items: center; gap: 6px; padding: 4px; color: var(--tx-2); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fw .fw-db-table { display: flex; align-items: center; gap: 6px; width: 100%; padding: 5px 8px; border-radius: 8px; color: var(--tx-2); text-align: start; }
+.fw .fw-db-table:hover { background: var(--hover); }
+.fw .fw-db-table.is-active { background: var(--hover); color: var(--tx); }
+.fw .fw-db-table span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.fw .fw-db-table em { font-style: normal; color: var(--tx-4); font-size: 12px; font-variant-numeric: tabular-nums; }
+.fw .fw-db-columns { margin-top: 6px; padding: 8px 6px; border-top: 1px solid var(--line-2); display: grid; gap: 4px; }
+.fw .fw-db-column { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--tx-2); }
+.fw .fw-db-column svg { color: var(--amber); flex: none; }
+.fw .fw-db-column em { font-style: normal; color: var(--tx-4); margin-inline-start: auto; font-size: 11.5px; }
+.fw .fw-db-dot { width: 11px; flex: none; }
+.fw .fw-db-error { color: var(--red); font-size: 12px; padding: 4px; }
+.fw .fw-db-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.fw .fw-db-tools { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line-2); color: var(--tx-3); }
+.fw .fw-db-tools input { flex: 1; min-width: 0; background: transparent; border: 0; outline: 0; color: var(--tx); font-size: 13px; }
+.fw .fw-db-paging { display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.fw .fw-db-grid { flex: 1; overflow: auto; }
+.fw .fw-db-grid table { border-collapse: collapse; font-size: 12.5px; min-width: 100%; }
+.fw .fw-db-grid th { position: sticky; top: 0; background: var(--bg-1); text-align: start; font-weight: 500; color: var(--tx-2); padding: 7px 10px; border-bottom: 1px solid var(--line-2); white-space: nowrap; }
+.fw .fw-db-grid td { padding: 6px 10px; border-bottom: 1px solid var(--line-1, var(--line-2)); color: var(--tx); max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: 12px; }
+.fw .fw-db-grid td.is-null { color: var(--tx-4); font-style: italic; }
+.fw .fw-db-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; height: 100%; padding: 24px; text-align: center; color: var(--tx-3); }
+.fw .fw-db-empty p { margin: 4px 0 0; color: var(--tx-2); font-weight: 500; }
+.fw .fw-db-empty span { font-size: 13px; max-width: 320px; }
+
+/* Design canvas: artboards on an infinite, pannable board */
+.fw .fw-canvas { display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--bg-0); }
+.fw .fw-canvas-bar { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-bottom: 1px solid var(--line-2); background: var(--bg-1); flex-wrap: wrap; }
+.fw .fw-canvas-group { display: inline-flex; align-items: center; gap: 2px; padding: 2px; border-radius: 9px; background: var(--bg-2); border: 1px solid var(--line-2); }
+.fw .fw-canvas-tool { display: inline-grid; place-items: center; width: 28px; height: 26px; border-radius: 7px; color: var(--tx-3); }
+.fw .fw-canvas-tool:hover { background: var(--hover); color: var(--tx); }
+.fw .fw-canvas-tool.is-on { background: var(--bg-3, var(--hover)); color: var(--tx); box-shadow: inset 0 0 0 1px var(--line-2); }
+.fw .fw-canvas-pct { min-width: 46px; height: 26px; border-radius: 7px; color: var(--tx-2); font-size: 12px; font-variant-numeric: tabular-nums; }
+.fw .fw-canvas-pct:hover { background: var(--hover); color: var(--tx); }
+.fw .fw-canvas-count { color: var(--tx-3); font-size: 12px; }
+.fw .fw-canvas-zoom { margin-inline-start: auto; }
+.fw .fw-canvas-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; background-color: var(--bg-0); background-image: radial-gradient(var(--line-2) 1px, transparent 1px); background-size: 22px 22px; direction: ltr; }
+.fw .fw-canvas-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
+.fw .fw-canvas-catch { position: absolute; inset: 0; z-index: 2; touch-action: none; }
+.fw .fw-artboard-head { position: absolute; z-index: 3; display: flex; align-items: center; gap: 8px; height: 22px; min-width: 0; font-size: 12px; color: var(--tx-3); white-space: nowrap; pointer-events: none; }
+.fw .fw-artboard-head strong { color: var(--tx); font-weight: 600; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.fw .fw-artboard-head > span { flex: none; }
+.fw .fw-artboard-head .fw-canvas-actions { margin-inline-start: auto; pointer-events: auto; }
+.fw .fw-artboard { position: absolute; background: #fff; border-radius: 4px; box-shadow: 0 0 0 1px var(--line-2), 0 18px 50px rgba(0, 0, 0, .28); }
+.fw .fw-artboard iframe { width: 100%; height: 100%; border: 0; display: block; border-radius: 4px; background: #fff; }
+.fw .fw-artboard-sleep { width: 100%; height: 100%; background: repeating-linear-gradient(135deg, #f4f4f4 0 14px, #efefef 14px 28px); border-radius: 4px; }
+.fw .fw-canvas-actions { display: flex; gap: 3px; }
+.fw .fw-canvas-act { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 6px; border-radius: 6px; background: var(--bg-2); border: 1px solid var(--line-2); color: var(--tx-2); font-size: 11.5px; text-decoration: none; }
+.fw .fw-canvas-act:hover { color: var(--tx); background: var(--bg-3, var(--bg-2)); }
+.fw .fw-canvas-pin { position: absolute; z-index: 4; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 13px 13px 13px 3px; background: var(--accent, #3b8eea); color: #fff; box-shadow: 0 6px 16px rgba(0, 0, 0, .3); pointer-events: none; transform-origin: 50% 100%; }
+.fw .fw-canvas-pin.is-sent { background: var(--ok); }
+.fw .fw-canvas-note { position: absolute; z-index: 5; width: 280px; padding: 10px; border-radius: 12px; background: var(--bg-2); border: 1px solid var(--line-2); box-shadow: 0 18px 44px rgba(0, 0, 0, .35); display: flex; flex-direction: column; gap: 8px; }
+.fw .fw-canvas-note-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-family: var(--mono); font-size: 11.5px; color: var(--tx-3); min-width: 0; }
+.fw .fw-canvas-note-head span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fw .fw-canvas-note textarea { width: 100%; resize: none; border: 1px solid var(--line-2); border-radius: 8px; background: var(--bg-1); color: var(--tx); padding: 8px; font: inherit; font-size: 13px; outline: 0; }
+.fw .fw-canvas-note textarea:focus { border-color: var(--accent, #3b8eea); }
+.fw .fw-canvas-note .fw-btn { align-self: flex-end; }
+.fw .fw-canvas-hint { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 3; padding: 5px 11px; border-radius: 999px; background: var(--bg-2); border: 1px solid var(--line-2); color: var(--tx-3); font-size: 12px; pointer-events: none; white-space: nowrap; }
+.fw .fw-canvas-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; height: 100%; padding: 28px; text-align: center; }
+.fw .fw-canvas-empty h3 { margin: 6px 0 0; font-size: 16px; }
+.fw .fw-canvas-empty p { max-width: 380px; margin: 0; font-size: 13px; }
+.fw .fw-canvas-starts { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; width: min(320px, 100%); }
+.fw .fw-canvas-starts button { padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line-2); background: var(--bg-2); color: var(--tx); text-align: start; font-size: 13px; }
+.fw .fw-canvas-starts button:hover { background: var(--hover); }

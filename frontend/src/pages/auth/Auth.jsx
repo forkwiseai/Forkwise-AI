@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom"
-import { ArrowLeft, ArrowRight, BarChart3, Blocks, Building2, Check, Code2, Eye, EyeOff, FileText, FolderKanban, Globe, ListChecks, Lock, MailCheck, Palette, PenTool, Search, ShieldCheck, Sparkles, User, Zap } from "lucide-react"
+import { ArrowLeft, ArrowRight, BarChart3, Blocks, Building2, Check, Clapperboard, Clock3, Code2, Gamepad2, Eye, EyeOff, FileText, FolderKanban, Globe, ListChecks, Lock, MailCheck, Palette, PenTool, Search, ShieldCheck, Sparkles, User, Zap } from "lucide-react"
 import { LogoMark } from "../../components/ui/Logo"
 import { usePageTitle } from "../../components/site/parts"
 import { useStore } from "../../lib/store"
@@ -520,6 +520,15 @@ const GOALS = [
   { label: "Plan products", icon: ListChecks, plugins: ["product-manager"] },
   { label: "Grow a website", icon: Globe, plugins: ["seo"] },
 ]
+// A real result in the first minutes is what makes someone stay: the last onboarding step offers a first task.
+const FIRST_PROJECTS = [
+  { icon: Clapperboard, title: "An animated video", text: "A 30-second story with characters, voice and music.", prompt: "Make a 30-second animated video that introduces my business, with characters, a narrator and music. Ask me what the business is first." },
+  { icon: Globe, title: "A website", text: "A landing page that looks designed, live in the preview.", prompt: "Build a modern, professional landing page for my business: hero, features, pricing and a contact form. Ask me the name and style first." },
+  { icon: Gamepad2, title: "A game", text: "A 2D game you can play on your phone in minutes.", prompt: "Make a small 2D platformer game I can play on my phone, with coins, enemies and a best score." },
+  { icon: Code2, title: "An app", text: "Sign up, a database and real features, tested.", prompt: "Build a to-do app with sign up, login, a real database and due dates, and test it." },
+  { icon: Search, title: "Deep research", text: "Many sources read for you, with a clear answer.", prompt: "Research the best tools for my work, compare the top 5 in a table with prices, and recommend one. Ask me what I do first." },
+  { icon: Clock3, title: "An automation", text: "Work that runs on its own, every day.", prompt: "Every morning at 8, find the most important news in my industry and write me a short summary. Ask me my industry first." },
+]
 const EXPERIENCE = [
   { value: "beginner", label: "New to code" },
   { value: "intermediate", label: "Some experience" },
@@ -555,6 +564,7 @@ export function Welcome() {
     referral: saved.referral || "",
   })
   const [picked, setPicked] = useState(null)
+  const [firstTask, setFirstTask] = useState(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
   const next = params.get("next") || "/app"
@@ -589,7 +599,7 @@ export function Welcome() {
       }
       setUser(data.user)
       try { localStorage.setItem("fw-onboarded", "1") } catch (e) { /* storage blocked */ }
-      navigate(next, { replace: true })
+      navigate(firstTask && !skipped ? "/app?prompt=" + encodeURIComponent(firstTask.prompt) : next, { replace: true })
     } catch (problem) {
       setError(problem.message)
       setBusy(false)
@@ -675,8 +685,22 @@ export function Welcome() {
           {step === 3 && (
             <>
               <div className="fw-auth-head">
-                <h1>How Forkwise works</h1>
-                <p>Four things worth knowing before your first task.</p>
+                <h1>Start with something real</h1>
+                <p>Pick a first project and Forkwise starts on it right away. It builds it, runs it and checks it before it says it is done.</p>
+              </div>
+              <div className="fw-first-grid" role="radiogroup">
+                {FIRST_PROJECTS.map((item) => {
+                  const Icon = item.icon
+                  const on = firstTask === item
+                  return (
+                    <button key={item.title} type="button" role="radio" aria-checked={on} className={cx("fw-choice", "fw-first", on && "is-on")} onClick={() => setFirstTask(on ? null : item)}>
+                      <span className="fw-choice-icon"><Icon size={18} /></span>
+                      <strong>{item.title}</strong>
+                      <small>{item.text}</small>
+                      <span className="fw-choice-check"><Check size={12} strokeWidth={3} /></span>
+                    </button>
+                  )
+                })}
               </div>
               <div className="fw-guide">
                 {GUIDE.map((item, index) => {
@@ -708,7 +732,7 @@ export function Welcome() {
         <Alert>{error}</Alert>
         <div className="fw-welcome-actions">
           {step > 0 ? <Button variant="ghost" icon={ArrowLeft} onClick={() => setStep(step - 1)}>Back</Button> : <Button variant="ghost" disabled={busy} onClick={() => finish(true)}>Skip for now</Button>}
-          <Button type="submit" variant="primary" size="lg" loading={busy} disabled={!canContinue} iconRight={step < 3 ? ArrowRight : undefined}>{step < 3 ? "Continue" : "Start using Forkwise"}</Button>
+          <Button type="submit" variant="primary" size="lg" loading={busy} disabled={!canContinue} iconRight={step < 3 ? ArrowRight : undefined}>{step < 3 ? "Continue" : firstTask ? "Start my " + firstTask.title.replace(/^(An?|Deep) /, "").toLowerCase() : "Start using Forkwise"}</Button>
         </div>
       </form>
     </Shell>

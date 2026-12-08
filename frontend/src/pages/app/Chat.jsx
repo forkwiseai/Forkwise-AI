@@ -4,6 +4,7 @@ import { ArrowDown, ChevronDown, Download, FileDown, FolderKanban, FolderOpen, G
 import Composer from "../../components/app/Composer"
 import VoiceMode from "../../components/app/VoiceMode"
 import MessageList from "../../components/app/MessageList"
+import { AnswerContext } from "../../components/app/AnswerBlocks"
 import RunBar from "../../components/app/RunBar"
 import Workspace from "../../components/app/workspace/Workspace"
 import { Button, Empty, IconButton, MenuItem, MenuSep, Popover, Skeleton, useConfirm } from "../../dash/kit"
@@ -58,6 +59,7 @@ export default function Chat() {
   const [panelEntered, setPanelEntered] = useState(false)
   const sentFirst = useRef(false)
   const toolNames = useRef({})
+  const kindRef = useRef("")
   const widthRef = useRef(width)
   widthRef.current = width
   useEffect(() => {
@@ -82,10 +84,17 @@ export default function Chat() {
       }
       if (event.type === "preview") {
         setPanel(true)
-        setTab("preview")
+        setTab(kindRef.current === "design" ? "canvas" : "preview")
         setRefreshKey((value) => value + 1)
       }
-      if (event.type === "tool_end" && FILE_TOOLS.indexOf(toolNames.current[event.id]) !== -1) setRefreshKey((value) => value + 1)
+      if (event.type === "tool_end" && FILE_TOOLS.indexOf(toolNames.current[event.id]) !== -1) {
+        setRefreshKey((value) => value + 1)
+        // Design sessions show their screens on the canvas as soon as the first file is written.
+        if (kindRef.current === "design") {
+          setPanel(true)
+          setTab((current) => (current === "activity" ? "canvas" : current))
+        }
+      }
       if (event.type === "title") patchChat(chatId, { title: event.title })
       if (event.type === "start") patchChat(chatId, { running: true })
       if (event.type === "done") {
@@ -122,6 +131,15 @@ export default function Chat() {
     sentFirst.current = false
     setPanel(false)
   }, [chatId])
+
+  const loadedKind = state.chat && state.chat.id === chatId ? state.chat.kind || "" : ""
+  kindRef.current = loadedKind
+  useEffect(() => {
+    if (loadedKind === "design") {
+      setPanel(true)
+      setTab("canvas")
+    }
+  }, [chatId, loadedKind])
 
   useEffect(() => {
     if (location.state && location.state.voice && !state.loading && state.chat) {
@@ -310,6 +328,7 @@ export default function Chat() {
             {state.messages.length === 0 && !state.live.running && (
               <Empty icon={MessageSquare} title="Send a message to start" />
             )}
+            <AnswerContext.Provider value={{ send: state.live.running ? null : (text) => send(text) }}>
             <MessageList
               state={state}
               wid={chat.workspace_id}
@@ -322,6 +341,7 @@ export default function Chat() {
               onApprovePlan={approvePlan}
               onRevisePlan={revisePlan}
             />
+            </AnswerContext.Provider>
           </div>
         </div>
         <div className="fw-chat-bottom">
@@ -371,6 +391,7 @@ export default function Chat() {
               todos={todos}
               running={state.live.running}
               onOpenFile={openFile}
+              onSend={(text) => send(text)}
             />
             </div>
           </div>

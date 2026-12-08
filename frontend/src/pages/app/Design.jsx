@@ -190,7 +190,7 @@ export default function Design() {
         <header className="fw-design-head">
           <div>
             <h1>Design</h1>
-            <p>Slides, screens, design systems and whiteboards. Forkwise builds each one as real files you can preview, edit and export.</p>
+            <p>Slides, screens, design systems and whiteboards, built as real files. Every screen lands on a canvas as artboards at desktop, tablet and phone size side by side. Pin a comment on any spot and Forkwise changes exactly that, or ask for new directions next to the original.</p>
           </div>
         </header>
 

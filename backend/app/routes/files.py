@@ -218,7 +218,152 @@ async def job_log(wid: str, job_id: str, request: Request):
     return status
 
 
+DB_TYPES = (".db", ".sqlite", ".sqlite3")
+DB_SKIP = {"node_modules", ".git", ".venv", "venv", "__pycache__", "dist", "build", ".forkwise", ".next"}
+
+
+def find_databases(root, limit=20):
+    found = []
+    for folder, dirs, files in os.walk(root):
+        dirs[:] = [d for d in dirs if d not in DB_SKIP]
+        for name in files:
+            if name.lower().endswith(DB_TYPES):
+                path = os.path.join(folder, name)
+                with open(path, "rb") as handle:
+                    if handle.read(16) != b"SQLite format 3\x00":
+                        continue
+                found.append(os.path.relpath(path, root).replace(os.sep, "/"))
+                if len(found) >= limit:
+                    return found
+    return found
+
+
+def open_readonly(target):
+    import sqlite3
+    connection = sqlite3.connect("file:" + str(target) + "?mode=ro", uri=True, timeout=3)
+    connection.row_factory = sqlite3.Row
+    return connection
+
+
+def databases(wid: str, request: Request):
+    """The SQLite databases in the project, with their tables, columns and row counts (read only)."""
+    own_workspace(current_user(request), wid)
+    root = sandbox.host_root(wid)
+    out = []
+    for rel in find_databases(root):
+        entry = {"file": rel, "tables": []}
+        try:
+            connection = open_readonly(root / rel)
+            for row in connection.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").fetchall():
+                name = row["name"]
+                columns = [{"name": c["name"], "type": c["type"] or "", "pk": bool(c["pk"]), "notnull": bool(c["notnull"])}
+                           for c in connection.execute('PRAGMA table_info("' + name.replace('"', '""') + '")').fetchall()]
+                links = [{"from": f["from"], "table": f["table"], "to": f["to"]} for f in connection.execute('PRAGMA foreign_key_list("' + name.replace('"', '""') + '")').fetchall()]
+                count = connection.execute('SELECT COUNT(*) FROM "' + name.replace('"', '""') + '"').fetchone()[0]
+                entry["tables"].append({"name": name, "columns": columns, "links": links, "rows": count})
+            connection.close()
+        except Exception as problem:
+            entry["error"] = str(problem)[:200]
+        out.append(entry)
+    return {"databases": out}
+
+
+def database_rows(wid: str, request: Request, file: str, table: str, offset: int = 0, limit: int = 50, search: str = ""):
+    own_workspace(current_user(request), wid)
+    target = safe(wid, file)
+    if not target.is_file() or not str(target).lower().endswith(DB_TYPES):
+        raise HTTPException(status_code=404, detail="Database not found.")
+    limit = max(1, min(int(limit), 200))
+    offset = max(0, int(offset))
+    try:
+        connection = open_readonly(target)
+        names = [row["name"] for row in connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall()]
+        if table not in names:
+            raise HTTPException(status_code=404, detail="Table not found.")
+        quoted = '"' + table.replace('"', '""') + '"'
+        columns = [c["name"] for c in connection.execute("PRAGMA table_info(" + quoted + ")").fetchall()]
+        where, params = "", []
+        if search.strip():
+            where = " WHERE " + " OR ".join('CAST("' + c.replace('"', '""') + '" AS TEXT) LIKE ?' for c in columns)
+            params = ["%" + search.strip() + "%"] * len(columns)
+        total = connection.execute("SELECT COUNT(*) FROM " + quoted + where, params).fetchone()[0]
+        rows = connection.execute("SELECT * FROM " + quoted + where + " LIMIT ? OFFSET ?", params + [limit, offset]).fetchall()
+        connection.close()
+    except HTTPException:
+        raise
+    except Exception as problem:
+        raise HTTPException(status_code=400, detail="Could not read the table: " + str(problem)[:200])
+    def cell(value):
+        if isinstance(value, bytes):
+            return "<" + str(len(value)) + " bytes>"
+        if isinstance(value, str) and len(value) > 500:
+            return value[:500] + "…"
+        return value
+    return {"columns": columns, "rows": [[cell(row[c]) for c in columns] for row in rows], "total": total, "offset": offset}
+
+
+CANVAS_PORT = 4599
+CANVAS_SKIP = {"node_modules", ".git", ".forkwise", "uploads", "__pycache__", ".venv", "venv", ".next", ".cache"}
+CANVAS_MAX = 24
+TITLE = re.compile(r"<title[^>]*>(.*?)</title>", re.I | re.S)
+
+
+def find_designs(root):
+    found = []
+    for folder, dirs, names in os.walk(root):
+        dirs[:] = sorted(d for d in dirs if d not in CANVAS_SKIP and not d.startswith("."))
+        for name in names:
+            if not name.lower().endswith((".html", ".htm")):
+                continue
+            path = os.path.join(folder, name)
+            rel = os.path.relpath(path, root).replace(os.sep, "/")
+            try:
+                head = open(path, encoding="utf-8", errors="replace").read(4000)
+            except OSError:
+                continue
+            match = TITLE.search(head)
+            found.append({"path": rel, "title": (match.group(1).strip() if match else "")[:120], "modified": int(os.path.getmtime(path)), "size": os.path.getsize(path)})
+    # The designs folder first (that is where design sessions keep their screens), then the newest.
+    found.sort(key=lambda item: (not item["path"].startswith("designs/"), -item["modified"], item["path"]))
+    return found[:CANVAS_MAX]
+
+
+async def canvas_server(wid):
+    command = "python3 -m http.server " + str(CANVAS_PORT) + " --bind 0.0.0.0"
+    for job in sandbox.read_jobs(wid):
+        if job.get("command") == command and await sandbox.job_alive(wid, job):
+            return
+    await sandbox.start_background(wid, command, "canvas")
+
+
+async def canvas(wid: str, request: Request, start: int = 1):
+    """Every screen of a design session as artboards: the HTML files of the workspace, each with an address to render it."""
+    own_workspace(current_user(request), wid)
+    root = sandbox.host_root(wid)
+    designs = find_designs(root)
+    preview = None
+    info_path = root / ".forkwise" / "preview.json"
+    if info_path.exists():
+        try:
+            import json
+            preview = json.loads(info_path.read_text(encoding="utf-8"))
+        except Exception:
+            preview = None
+    if designs and start:
+        try:
+            await canvas_server(wid)
+        except Exception:
+            pass
+    for item in designs:
+        if preview and item["path"] == "index.html" and int(preview.get("port") or 0) and int(preview.get("port")) != CANVAS_PORT:
+            item["url"] = tools.preview_url(wid, int(preview["port"]), preview.get("path") or "/")
+        else:
+            item["url"] = tools.preview_url(wid, CANVAS_PORT, "/" + item["path"])
+    return {"designs": designs, "port": CANVAS_PORT}
+
+
 def register_routes(app):
+    app.add_api_route("/api/ws/{wid}/canvas", canvas, methods=["GET"])
     app.add_api_route("/api/ws/{wid}/tree", tree, methods=["GET"])
     app.add_api_route("/api/ws/{wid}/file", read, methods=["GET"])
     app.add_api_route("/api/ws/{wid}/file", write, methods=["PUT"])
@@ -230,5 +375,7 @@ def register_routes(app):
     app.add_api_route("/api/ws/{wid}/diff", file_diff, methods=["GET"])
     app.add_api_route("/api/ws/{wid}/revert", revert_file, methods=["POST"])
     app.add_api_route("/api/ws/{wid}/jobs", jobs, methods=["GET"])
+    app.add_api_route("/api/ws/{wid}/databases", databases, methods=["GET"])
+    app.add_api_route("/api/ws/{wid}/databases/rows", database_rows, methods=["GET"])
     app.add_api_route("/api/ws/{wid}/jobs/{job_id}", job_log, methods=["GET"])
     app.add_api_route("/api/ws/{wid}/jobs/{job_id}/kill", kill, methods=["POST"])

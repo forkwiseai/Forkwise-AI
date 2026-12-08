@@ -2,7 +2,7 @@ import { useEffect, useState } from "react"
 import { Check, Copy, Globe, Plus, ShieldAlert, Trash2 } from "lucide-react"
 import { api } from "../../../lib/api"
 import { useStore } from "../../../lib/store"
-import { useConfirm } from "../../../dash/kit"
+import { Select, useConfirm } from "../../../dash/kit"
 
 // Prove a domain is yours, plan its DNS records, and check how healthy it is. Forkwise never asks for a registrar password.
 const PROVIDERS = [
@@ -40,7 +40,7 @@ function Plan({ domain }) {
     <div className="fw-domain-box">
       <h4>Records for a site or sub domain</h4>
       <form onSubmit={make} className="fw-form-grid">
-        <select className="fw-input" value={provider} onChange={(event) => setProvider(event.target.value)}>{PROVIDERS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
+        <Select value={provider} onChange={setProvider} options={PROVIDERS.map(([value, label]) => ({ value, label }))} width="100%" />
         <input className="fw-input" value={hosts} onChange={(event) => setHosts(event.target.value)} placeholder="@, www, app, blog" />
         <input className="fw-input" value={target} onChange={(event) => setTarget(event.target.value)} placeholder={TARGET_HINT[provider] || "Not needed"} />
         <div><button className="fw-btn fw-btn-ghost">Show records</button></div>
@@ -49,8 +49,8 @@ function Plan({ domain }) {
         <div className="fw-list" style={{ marginTop: 10 }}>
           {plan.records.map((item, index) => (
             <div key={index} className="fw-list-row">
-              <div className="fw-meta"><strong>{item.type} {item.name}</strong><span>{item.value} · TTL {item.ttl}</span></div>
-              <button className="fw-icon-btn" aria-label="Copy value" onClick={() => copy(item.value, toast)}><Copy size={14} /></button>
+              <div className="fw-meta fw-dns-record"><strong><span className="fw-dns-type">{item.type}</span>{item.name}</strong><code>{item.value}</code><span>TTL {item.ttl}</span></div>
+              <button className="fw-iconbtn fw-iconbtn-sm" aria-label="Copy value" onClick={() => copy(item.value, toast)}><Copy size={14} /></button>
             </div>
           ))}
           {plan.notes.map((note) => <p key={note} className="fw-muted fw-small">{note}</p>)}
@@ -94,9 +94,9 @@ function Row({ item, reload }) {
     <div className="fw-domain-item">
       <div className="fw-list-row">
         <span className="fw-avatar-s"><Globe size={14} /></span>
-        <div className="fw-meta"><strong>{item.domain}</strong><span>{item.verified ? "Verified: you control this domain" : "Not verified yet"}</span></div>
-        <button className="fw-btn fw-btn-ghost" onClick={() => setOpen(!open)}>{open ? "Hide" : "Open"}</button>
-        <button className="fw-icon-btn" aria-label="Remove" onClick={remove}><Trash2 size={14} /></button>
+        <div className="fw-meta"><strong>{item.domain}</strong><span className={item.verified ? "fw-dns-ok" : "fw-dns-wait"}>{item.verified ? "Verified: you control this domain" : "Not verified yet"}</span></div>
+        <button className="fw-btn fw-btn-ghost fw-btn-sm" onClick={() => setOpen(!open)}>{open ? "Hide" : "Manage"}</button>
+        <button className="fw-iconbtn fw-iconbtn-sm" aria-label="Remove" onClick={remove}><Trash2 size={14} /></button>
       </div>
       {open && (
         <div className="fw-domain-body">
@@ -104,7 +104,7 @@ function Row({ item, reload }) {
             <div className="fw-domain-box">
               <h4>Prove it is yours</h4>
               <p className="fw-muted fw-small">Add this TXT record at your DNS provider, wait a few minutes, then press Verify. Only the domain's owner can do this.</p>
-              <div className="fw-list-row"><div className="fw-meta"><strong>TXT {item.record.name}</strong><span>{item.record.value}</span></div><button className="fw-icon-btn" aria-label="Copy value" onClick={() => copy(item.record.value, toast)}><Copy size={14} /></button></div>
+              <div className="fw-list-row"><div className="fw-meta fw-dns-record"><strong><span className="fw-dns-type">TXT</span>{item.record.name}</strong><code>{item.record.value}</code></div><button className="fw-iconbtn fw-iconbtn-sm" aria-label="Copy value" onClick={() => copy(item.record.value, toast)}><Copy size={14} /></button></div>
               <button className="fw-btn fw-btn-primary" disabled={busy === "verify"} onClick={() => call("verify", "/api/domains/verify")}>Verify</button>
             </div>
           )}

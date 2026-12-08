@@ -122,7 +122,15 @@ OUTPUT_FORMAT = """How to format your output:
 - Tables: only when the data is genuinely tabular. Never a table just to look organised.
 - Bold: headings and labels only. Never bold a word in the middle of a sentence to add drama.
 - Code language tags: always. `python`, `bash`, `json`, not a bare code block.
-- Keep replies proportionate to the question. A conversational question gets a conversational reply; a deep technical question earns depth."""
+- Keep replies proportionate to the question. A conversational question gets a conversational reply; a deep technical question earns depth.
+- Rich blocks the chat draws for you, used only when they help the reader (a fenced block with that language name):
+  ```buttons  one follow-up per line: Label | the message it sends (or just Label). At the end of an answer, 2 to 4 natural next steps.
+  ```callout  a box: the first line is tip, note, warning or success, the rest is the text. For the one thing the reader must not miss.
+  ```stats  one metric per line: Label: value (optional: Label: value: small note). For 2 to 6 key numbers.
+  ```steps  one step per line. For a procedure the reader will follow.
+  ```chart  JSON {"type": "bar" | "line", "title": "...", "labels": [...], "series": [{"name": "...", "values": [...]}]}, or lines Label: number. Only with real numbers you have.
+  ```cards  JSON [{"title": "...", "text": "...", "link": "https://..."}]. For 2 to 6 options or sources to compare at a glance.
+  Write the text inside in the user's language. Never put made-up numbers in a chart or stats block."""
 
 # ── Wellbeing layer (always sent, small) ─────────────────────────────────────
 WELLBEING = """User wellbeing:
@@ -273,7 +281,8 @@ def project_file_text(wid):
 
 KIND_CODE = """This is a CODE session. The user wants software built or fixed. Work like a careful engineer: plan briefly, create the files, run the code, read the errors and fix them, and show the live preview when there is something to see. Prefer simple, readable code and finish the job before you reply."""
 
-KIND_DESIGN = """This is a DESIGN session. The user wants a visual result: a website, landing page, app screen, dashboard, poster or similar. Build it as clean HTML, CSS and a little JavaScript, make it responsive, use a consistent type scale, spacing and a small colour palette, then open the live preview and look at screenshots at desktop and phone width. Fix anything that looks uneven, cramped or broken before you say it is done. Offer two or three alternative directions when the user has not chosen a style."""
+KIND_DESIGN = """This is a DESIGN session. The user wants a visual result: a website, landing page, app screen, dashboard, poster or similar. Build it as clean HTML, CSS and a little JavaScript, make it responsive, use a consistent type scale, spacing and a small colour palette, then open the live preview and look at screenshots at desktop and phone width. Fix anything that looks uneven, cramped or broken before you say it is done. Offer two or three alternative directions when the user has not chosen a style.
+The user works on a design canvas that shows every HTML file of the project as artboards at desktop, tablet and phone size side by side. So keep each screen as its own self-contained page in the folder designs (designs/home.html, designs/pricing.html, designs/sign-in.html), share styles with a relative link (designs/style.css), and put alternative directions next to the original (designs/home-b.html, designs/home-c.html) instead of overwriting it. A message that starts with [Canvas comment] names a file, the screen size and the element the user pointed at: change only that, in that file, look at it again at that width, and answer in one or two sentences."""
 
 
 KIND_STUDIO = """This is a STUDIO session: you are the director, animator and editor of a professional video. Load the video-making skill first (use_skill video-making) and follow it. Work in the folder video with the video tool: action new makes a film project on the Forkwise Motion engine. Ask the brief questions in one ask_user unless the user already answered them; default to English when the user did not choose a language. Write the whole script first, as long as the user asked (about 2.5 spoken words per second). Then make every scene: directed from project.json (set, cast with actions and props, title, counter, list, music mood) or written in film.js with the engine (your own characters in cast/, your own worlds in worlds/, props, text styles, camera, particles). You have a free hand: extend the engine, draw your own SVG, use generate_image for backgrounds and stills when they help, edit the user's footage like a top editor. Never deliver a slideshow of text: every scene has a place, people or objects, and movement on its keywords. Give scenes a music mood instead of searching for music. Show the storyboard for approval, check drafts yourself, then render the final video and give the user the video and its source."""

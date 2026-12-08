@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react"
-import { Activity, FileDiff, FolderTree, Globe, Laptop, ListChecks, MonitorPlay, SquareTerminal, X, Loader2, Plus, RotateCcw } from "lucide-react"
+import { Activity, Database, FileDiff, FolderTree, Frame, Globe, Laptop, ListChecks, MonitorPlay, SquareTerminal, X, Loader2, Plus, RotateCcw } from "lucide-react"
 import PreviewPane from "./PreviewPane"
 
 const FilesPane = lazy(() => import("./FilesPane"))
@@ -9,14 +9,18 @@ const ActivityPane = lazy(() => import("./ActivityPane"))
 const BrowserPane = lazy(() => import("./BrowserPane"))
 const ComputerPane = lazy(() => import("./ComputerPane"))
 const PlanPane = lazy(() => import("./PlanPane"))
+const DatabasePane = lazy(() => import("./DatabasePane"))
+const CanvasPane = lazy(() => import("./CanvasPane"))
 
 const TABS = [
   { key: "activity", label: "Activity", icon: Activity, hint: "Every step the agent took" },
+  { key: "canvas", label: "Canvas", icon: Frame, hint: "Every screen as artboards, desktop to phone, with comments" },
   { key: "preview", label: "Preview", icon: MonitorPlay, hint: "The app the agent is running" },
   { key: "browser", label: "Browser", icon: Globe, hint: "The agent's browser, live" },
   { key: "computer", label: "Computer", icon: Laptop, hint: "Your computer, through the desktop app" },
   { key: "files", label: "Files", icon: FolderTree, hint: "Browse and edit the project" },
   { key: "changes", label: "Changes", icon: FileDiff, hint: "What the agent changed, file by file" },
+  { key: "database", label: "Database", icon: Database, hint: "Tables, columns and rows of the project's database" },
   { key: "terminal", label: "Terminal", icon: SquareTerminal, hint: "Shells in the sandbox, several at once" },
   { key: "plan", label: "Plan", icon: ListChecks, hint: "The to-do list and plan" },
 ]
@@ -51,7 +55,7 @@ function saveTabs(local, list) {
   }
 }
 
-export default function Workspace({ wid, local, tab, setTab, onClose, preview, refreshKey, checkpoint, changes, theme, openPath, messages, todos, running, onOpenFile }) {
+export default function Workspace({ wid, local, tab, setTab, onClose, preview, refreshKey, checkpoint, changes, theme, openPath, messages, todos, running, onOpenFile, onSend }) {
   const [open, setOpen] = useState(() => readTabs(local))
   const [adding, setAdding] = useState(false)
   const [menuAt, setMenuAt] = useState({ top: 0, left: 0 })
@@ -190,6 +194,8 @@ export default function Workspace({ wid, local, tab, setTab, onClose, preview, r
           {active === "files" && <FilesPane wid={wid} refreshKey={refreshKey} theme={theme} openPath={openPath} />}
           {active === "changes" && <ChangesPane wid={wid} since={checkpoint} refreshKey={refreshKey} theme={theme} onOpenFile={onOpenFile} />}
           {active === "terminal" && <TerminalPane wid={wid} theme={theme} />}
+          {active === "database" && <DatabasePane wid={wid} refreshKey={refreshKey} />}
+          {active === "canvas" && <CanvasPane wid={wid} refreshKey={refreshKey} running={running} onSend={onSend} />}
           {active === "plan" && <PlanPane wid={wid} todos={todos || []} refreshKey={refreshKey} />}
         </Suspense>
         </div>
