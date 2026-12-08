@@ -67,3 +67,27 @@ def test_big_edits_do_not_trigger_the_nudge():
     finally:
         runs.save_message = original
     assert notes == []
+
+
+def test_batch_accepts_the_shapes_models_write():
+    from app.agent import runs as r
+    want = [("read_file", {"path": "a.py"}), ("list_dir", {"path": "."})]
+    shapes = [
+        {"calls": [{"tool": "read_file", "args": {"path": "a.py"}}, {"tool": "list_dir", "args": {"path": "."}}]},
+        {"calls": __import__("json").dumps([{"tool": "read_file", "args": {"path": "a.py"}}, {"name": "list_dir", "arguments": __import__("json").dumps({"path": "."})}])},
+        {"tool_calls": [{"function": {"name": "read_file", "arguments": "{\"path\": \"a.py\"}"}}, {"tool": "list_dir", "parameters": {"path": "."}}]},
+        {"calls": [{"tool": "read_file", "path": "a.py"}, {"tool": "list_dir", "path": "."}]},
+    ]
+    for shape in shapes:
+        assert [r.batch_item(item) for item in r.batch_items(shape)] == want, shape
+    assert r.batch_items({"tool": "read_file", "args": {"path": "a.py"}}) and r.batch_items({"calls": "nonsense"}) == []
+
+
+def test_question_options_are_real_answers():
+    from app.agent import tools
+    options, hint = tools.question_options({"options": ["سبک لوکس و تاریک | سبک مدرن و روشن | سبک گیمینگ"]})
+    assert options == ["سبک لوکس و تاریک", "سبک مدرن و روشن", "سبک گیمینگ"] and hint == ""
+    options, hint = tools.question_options({"options": ["نام برند را بنویسید"]})
+    assert options == [] and hint == "نام برند را بنویسید"
+    options, hint = tools.question_options({"options": ["You choose", "Type your own name"]})
+    assert options == ["You choose"] and hint == "Type your own name"

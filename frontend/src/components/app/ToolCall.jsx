@@ -342,7 +342,7 @@ function Question({ waiting, respond, answer }) {
         ))}
       </div>
       <div className="fw-question-free">
-        <input className="fw-input" dir="auto" placeholder="Type your answer" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && text.trim()) respond(waiting.id, text.trim()) }} />
+        <input className="fw-input" dir="auto" placeholder={waiting.placeholder || "Type your answer"} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && text.trim()) respond(waiting.id, text.trim()) }} />
         <button className="fw-btn fw-btn-primary fw-btn-sm" disabled={!text.trim()} onClick={() => respond(waiting.id, text.trim())}>Send</button>
       </div>
     </div>

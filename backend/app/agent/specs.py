@@ -242,7 +242,8 @@ BUILTIN = [
     }, ["action"]),
     fn("ask_user", "Ask the user a question and wait for the answer. Only for decisions that truly belong to the user. Give clear options when you can.", {
         "question": string("The question."),
-        "options": {"type": "array", "items": {"type": "string"}, "description": "Possible answers to click."},
+        "options": {"type": "array", "items": {"type": "string"}, "description": "Possible answers to click, one per item (never several joined in one string). Only real answers: the user can always type their own."},
+        "placeholder": string("Hint shown in the box where the user types, for example: Your brand name."),
     }, ["question"]),
     fn("task", "Give a self-contained job to a helper agent with its own fresh context, and get its final report. explore: read-only, for searching a codebase or researching the web. general: can change files and run commands.", {
         "description": string("Three to six words, shown to the user."),

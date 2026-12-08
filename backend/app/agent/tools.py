@@ -1162,10 +1162,35 @@ async def memory(run, args):
     return result("\n".join(lines) or "No memories yet.")
 
 
+# An option that is really an instruction to type ("Write your brand name", "نام را بنویسید") is a placeholder, not
+# an answer: clicking it sent the instruction itself back as the answer.
+TYPE_HINT = re.compile(r"^(type|write|enter|tell me|your answer|other)\b|(بنویسید|بنویس|وارد کنید|وارد کن|تایپ کنید|سایر|غیره)\s*[.:…]*$", re.I)
+
+
+def question_options(args):
+    raw = args.get("options") or []
+    if isinstance(raw, str):
+        raw = [raw]
+    options = []
+    for item in raw if isinstance(raw, list) else []:
+        for part in re.split(r"\s+\|\s+|\n", str(item)):
+            part = part.strip(" -•*\t")
+            if part and part not in options:
+                options.append(part[:200])
+    placeholder = str(args.get("placeholder") or "").strip()
+    kept = []
+    for option in options:
+        if TYPE_HINT.search(option):
+            placeholder = placeholder or option
+        else:
+            kept.append(option)
+    return kept[:8], placeholder[:120]
+
+
 async def ask_user(run, args, call_id):
     question = args.get("question") or ""
-    options = args.get("options") or []
-    answer = await run.wait_for_user(call_id, "question", {"question": question, "options": options})
+    options, placeholder = question_options(args)
+    answer = await run.wait_for_user(call_id, "question", {"question": question, "options": options, "placeholder": placeholder})
     if answer is None:
         return result("The user did not answer. Choose the most reasonable option yourself and say which.", ok=False)
     return result("The user answered: " + str(answer), meta={"answer": str(answer)})

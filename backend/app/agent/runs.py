@@ -945,19 +945,73 @@ BATCH_MAX = 25
 BATCH_ITEM_TEXT = 6000
 
 
+BATCH_LIST_KEYS = ("calls", "tool_calls", "tools", "steps", "actions", "operations", "requests", "items")
+
+
+def batch_items(args):
+    """Models write the list in many shapes: a JSON string, another key name, one call on its own. Accept them all."""
+    items = None
+    if isinstance(args, list):
+        items = args
+    elif isinstance(args, dict):
+        for key in BATCH_LIST_KEYS:
+            if key in args:
+                items = args[key]
+                break
+        if items is None and (args.get("tool") or args.get("name")):
+            items = [args]
+    if isinstance(items, str):
+        try:
+            items = json.loads(items)
+        except ValueError:
+            return []
+    if isinstance(items, dict):
+        items = [items]
+    if not isinstance(items, list):
+        return []
+    return [item for item in items if isinstance(item, (dict, str))]
+
+
+def batch_item(item):
+    if isinstance(item, str):
+        try:
+            item = json.loads(item)
+        except ValueError:
+            return "", {}
+    if not isinstance(item, dict):
+        return "", {}
+    if isinstance(item.get("function"), dict):
+        item = {"tool": item["function"].get("name"), "args": item["function"].get("arguments")}
+    name = str(item.get("tool") or item.get("name") or item.get("tool_name") or "").strip()
+    sub_args = item.get("args")
+    for key in ("arguments", "parameters", "input", "params"):
+        if sub_args is None:
+            sub_args = item.get(key)
+    if isinstance(sub_args, str):
+        try:
+            sub_args = json.loads(sub_args)
+        except ValueError:
+            sub_args = {}
+    if sub_args is None:
+        # The arguments written next to the tool name: {"tool": "read_file", "path": "a.py"}.
+        sub_args = {key: value for key, value in item.items() if key not in ("tool", "name", "tool_name", "id", "type")}
+    if not isinstance(sub_args, dict):
+        sub_args = {}
+    return name, sub_args
+
+
 async def run_batch(run, call, args):
     """Many tool calls in one model step. Each goes through the same rules, hooks, approvals and code checks as a
     call on its own; only the round trips to the model are saved (a site's twelve files in one step, not twelve)."""
-    items = args.get("calls")
-    if not isinstance(items, list) or not items:
-        return tools.result("calls must be a list of {tool, args}.", ok=False)
+    items = batch_items(args)
+    if not items:
+        return tools.result("calls must be a list like [{\"tool\": \"read_file\", \"args\": {\"path\": \"a.py\"}}]. You sent: " + json.dumps(args, ensure_ascii=False)[:300], ok=False)
     stop_on_error = args.get("stop_on_error", True) is not False
     lines = []
     failed = 0
     done = 0
     for index, item in enumerate(items[:BATCH_MAX]):
-        name = str((item or {}).get("tool") or (item or {}).get("name") or "").strip()
-        sub_args = (item or {}).get("args") or (item or {}).get("arguments") or {}
+        name, sub_args = batch_item(item)
         if isinstance(sub_args, str):
             try:
                 sub_args = json.loads(sub_args)
