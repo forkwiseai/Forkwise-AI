@@ -1,4 +1,4 @@
-READ_ONLY = ["read_file", "list_dir", "glob", "grep", "web_search", "web_fetch", "todo_write", "job_output", "monitor", "advisor", "ask_user", "use_skill", "forkwise_app", "check_project", "memory", "screenshot", "exit_plan_mode"]
+READ_ONLY = ["read_file", "list_dir", "glob", "grep", "web_search", "web_fetch", "research", "todo_write", "job_output", "monitor", "advisor", "ask_user", "use_skill", "forkwise_app", "check_project", "memory", "screenshot", "exit_plan_mode"]
 BROWSER_READ_ONLY = ["screenshot", "read", "tabs", "wait"]
 COMPUTER_READ_ONLY = ["screenshot", "info", "windows", "wait"]
 
@@ -54,6 +54,12 @@ BUILTIN = [
         }, "required": ["tool", "args"]}},
         "stop_on_error": boolean("Stop at the first failed call (default true)."),
     }, ["calls"]),
+    fn("research", "Deep web research in one step: runs up to 10 searches at once, reads the best distinct sources in parallel (8 by default, up to 15) and returns the passages that answer the question, numbered for citation, with links and dates. Use it for anything that needs several sources: comparisons, prices across shops, the state of a field, facts you must get right, current events. Write the queries yourself from different angles (and in English as well as the user's language when that finds more). For one quick fact web_search is enough.", {
+        "question": string("What you need to find out, in one sentence."),
+        "queries": {"type": "array", "items": {"type": "string"}, "description": "Up to 10 different search queries (different words, angles, languages)."},
+        "read": integer("How many sources to read, 3 to 15. Default 8."),
+        "focus": string("Optional: what to pull out of the pages, for example prices with dates, or release dates."),
+    }, ["question"]),
     fn("list_dir", "List files and folders as a tree. Big folders like node_modules are skipped.", {
         "path": string("Folder, default is the project folder."),
         "depth": integer("How deep to go, default 3."),
@@ -294,7 +300,7 @@ def pick(wanted):
     return result
 
 
-EXPLORE_TOOLS = ["read_file", "list_dir", "glob", "grep", "web_search", "web_fetch", "screenshot"]
+EXPLORE_TOOLS = ["read_file", "list_dir", "glob", "grep", "web_search", "web_fetch", "research", "screenshot"]
 GENERAL_EXCLUDE = ["task", "ask_user", "todo_write", "memory", "create_tool", "save_skill", "venture", "ship"]
 
 

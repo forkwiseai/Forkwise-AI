@@ -963,6 +963,25 @@ async def web_search(run, args):
     return result("\n".join(lines), meta={"sources": sources})
 
 
+async def research(run, args):
+    question = str(args.get("question") or "").strip()
+    if not question:
+        return result("question is empty.", ok=False)
+    queries = args.get("queries") if isinstance(args.get("queries"), list) else []
+    run.emit("tool_output", {"id": args.get("_call_id", ""), "text": "Searching " + str(max(1, len(queries))) + " ways...\n"})
+    found = await web.research(question, queries, args.get("read") or 8, str(args.get("focus") or ""))
+    if not found["sources"]:
+        return result("Nothing readable was found for: " + question + ". Searched: " + "; ".join(found["searched"]) +
+                      ". Try other words (English often finds more), or open a known site with web_fetch or screenshot.", ok=False)
+    lines = ["Read " + str(len(found["sources"])) + " sources for: " + question, "Searches: " + " | ".join(found["searched"]), ""]
+    for source in found["sources"]:
+        lines.append("[" + str(source["n"]) + "] " + source["title"] + (" (" + source["date"] + ")" if source["date"] else "") + "\n" + source["url"] + "\n" + source["text"] + "\n")
+    if found["failed"]:
+        lines.append("Could not use: " + "; ".join(item["url"] + " (" + item["why"] + ")" for item in found["failed"]))
+    lines.append("\nAnswer from these sources only, cite them as [n] with the link, give dates for numbers, and say where sources disagree. If something important is missing, research again with sharper queries.")
+    return result("\n".join(lines), meta={"sources": [{"title": item["title"], "url": item["url"]} for item in found["sources"]]})
+
+
 async def web_fetch(run, args):
     try:
         page = await web.fetch(args.get("url") or "", int(args.get("max_chars") or 20000))
@@ -1730,6 +1749,8 @@ async def execute(run, name, args, call_id):
             return await web_search(run, args)
         if name == "web_fetch":
             return await web_fetch(run, args)
+        if name == "research":
+            return await research(run, dict(args, _call_id=call_id))
         if name == "todo_write":
             return await todo_write(run, args)
         if name == "memory":

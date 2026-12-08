@@ -922,7 +922,7 @@ def allow_key(name, args):
     return name
 
 
-BATCHABLE = {"read_file", "write_file", "edit_file", "multi_edit", "list_dir", "glob", "grep", "bash", "web_search", "web_fetch", "check_project", "job_output"}
+BATCHABLE = {"read_file", "write_file", "edit_file", "multi_edit", "list_dir", "glob", "grep", "bash", "web_search", "web_fetch", "research", "check_project", "job_output"}
 BATCH_MAX = 25
 BATCH_ITEM_TEXT = 6000
 
@@ -1019,7 +1019,7 @@ async def execute_call(run, call, quiet=False):
 # Calls that only read and touch no shared state. A run of two or more of them in one turn executes concurrently:
 # for k calls with i.i.d. durations the wait drops from k*mean to E[max]; for exponential durations that is
 # mean*H_k, a k/H_k speedup (1.92x at k=4). Results are still saved and shown in the order the model asked for.
-PARALLEL_SAFE = {"read_file", "list_dir", "glob", "grep", "web_search", "web_fetch", "job_output"}
+PARALLEL_SAFE = {"read_file", "list_dir", "glob", "grep", "web_search", "web_fetch", "research", "job_output"}
 
 
 def parallel_groups(run, calls):

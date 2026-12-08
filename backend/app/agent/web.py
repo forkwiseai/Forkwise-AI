@@ -364,3 +364,112 @@ async def fetch(url, max_chars=20000):
 
 def search_link(query):
     return "https://duckduckgo.com/?q=" + quote_plus(query)
+
+
+# ---------------------------------------------------------------- deep research
+DATE = re.compile(r"\b(20\d\d-\d\d-\d\d|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.? \d{1,2},? 20\d\d|\d{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]* 20\d\d|1[34]\d\d/\d{1,2}/\d{1,2})\b")
+PER_HOST = 2
+PASSAGE_CHARS = 2200
+
+
+def variants(question, given=None):
+    """The searches to run: the ones the model wrote, or the question plus its key words."""
+    found = []
+    for item in (given or []):
+        text = str(item or "").strip()
+        if text and text not in found:
+            found.append(text)
+    if not found:
+        found.append(question.strip())
+        short = simplify(question)
+        if short and short not in found:
+            found.append(short)
+    return found[:10]
+
+
+def passages(text, wanted, limit=PASSAGE_CHARS):
+    """The parts of a page that talk about the question: paragraphs ranked by how many question words they hold,
+    kept in page order, up to `limit` characters."""
+    paragraphs = [item.strip() for item in re.split(r"\n\s*\n|\n(?=## )", text) if len(item.strip()) > 40]
+    if not paragraphs:
+        paragraphs = [line for line in text.split("\n") if len(line.strip()) > 40]
+    scored = []
+    for index, item in enumerate(paragraphs):
+        hay = normalize(item)
+        hits = sum(1 for word in wanted if word in hay)
+        numbers = len(re.findall(r"\d", item)) > 3
+        scored.append((hits + (0.5 if numbers and hits else 0), index, item))
+    best = sorted(scored, key=lambda entry: (-entry[0], entry[1]))
+    kept, size = [], 0
+    for score, index, item in best:
+        if score <= 0:
+            break
+        piece = item[:900]
+        if size + len(piece) > limit:
+            continue
+        kept.append((index, piece))
+        size += len(piece)
+    return "\n".join(piece for _, piece in sorted(kept))
+
+
+async def research(question, queries=None, read=8, focus=""):
+    """Many searches at once, the best distinct sources read in parallel, the relevant passages of each kept.
+    Returns {"sources": [{n, title, url, date, text}], "searched": [...], "failed": [...]}."""
+    import asyncio
+    searches = variants(question, queries)
+    read = max(3, min(int(read or 8), 15))
+    gate = asyncio.Semaphore(5)
+
+    async def one(query):
+        async with gate:
+            try:
+                return await search(query)
+            except Exception:
+                return []
+    lists = await asyncio.gather(*(one(query) for query in searches))
+    seen, order = {}, []
+    for results in lists:
+        for rank, item in enumerate(results):
+            key = url_key(item["url"])
+            if key not in seen:
+                seen[key] = {"item": item, "score": 0.0}
+                order.append(key)
+            seen[key]["score"] += 1.0 / (6 + rank)
+    ranked = sorted(order, key=lambda key: -seen[key]["score"])
+    picked, hosts = [], {}
+    for key in ranked:
+        host = (urlparse(seen[key]["item"]["url"]).hostname or "").replace("www.", "")
+        if hosts.get(host, 0) >= PER_HOST:
+            continue
+        hosts[host] = hosts.get(host, 0) + 1
+        picked.append(seen[key]["item"])
+        if len(picked) >= read + 4:
+            break
+    wanted = list(dict.fromkeys(terms(question + " " + (focus or "") + " " + " ".join(searches))))
+
+    async def read_one(item):
+        async with gate:
+            try:
+                page = await asyncio.wait_for(fetch(item["url"], 60000), timeout=20)
+            except Exception as problem:
+                return item, None, str(problem)[:100] or type(problem).__name__
+        body = page.get("text") or ""
+        if len(body) < 300:
+            return item, None, "almost no text (the page may need JavaScript)"
+        return item, page, ""
+    pages = await asyncio.gather(*(read_one(item) for item in picked))
+    sources, failed = [], []
+    for item, page, problem in pages:
+        if page is None:
+            failed.append({"url": item["url"], "why": problem})
+            continue
+        if len(sources) >= read:
+            break
+        text = passages(page["text"], wanted)
+        if not text.strip():
+            failed.append({"url": item["url"], "why": "nothing about the question"})
+            continue
+        found = DATE.search(page["text"][:6000])
+        sources.append({"n": len(sources) + 1, "title": page.get("title") or item.get("title") or page["url"], "url": page["url"],
+                        "date": found.group(1) if found else "", "text": text})
+    return {"sources": sources, "searched": searches, "failed": failed[:8]}

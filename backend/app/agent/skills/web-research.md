@@ -10,6 +10,8 @@ description: Research a question across many sources, cross-check facts and writ
 Restate the question, what a complete answer needs (for example prices, dates, pros and cons, a recommendation) and the time frame. Plan five to fifteen searches that cover each part separately.
 
 ## 2. Search well
+- Use the research tool: give it the question and up to 10 queries from different angles (other words, English and the user's language, the official source, a comparison, the latest news). It reads the best 8 to 15 sources at once and returns numbered passages. One call replaces ten searches and ten page reads.
+- For a big question run research two or three times: first broad, then sharper queries for the gaps you found.
 - Short, specific queries. One topic per query. Use the current year for anything that changes.
 - Prefer primary sources: official sites, documentation, pricing pages, filings, papers, government data. Use news and blogs for context, forums only for user experience.
 - Open the pages that matter with the fetch tool instead of trusting snippets.
