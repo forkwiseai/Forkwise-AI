@@ -40,6 +40,32 @@
     })
     return out
   }
+  function editDistance(a, b) {
+    const row = Array.from({ length: b.length + 1 }, (_, i) => i)
+    for (let i = 1; i <= a.length; i++) {
+      let prev = row[0]
+      row[0] = i
+      for (let j = 1; j <= b.length; j++) {
+        const keep = row[j]
+        row[j] = Math.min(row[j] + 1, row[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1))
+        prev = keep
+      }
+    }
+    return row[b.length]
+  }
+  /** The spoken word closest to a phrase that is not said exactly (a typo, another form of the word, a synonym's
+      first word), or null when nothing is close. Tries every word of the phrase. */
+  function nearestWord(phrase, o = {}) {
+    const list = spokenTokens(o.who)
+    let best = null, score = 0.67
+    for (const want of normWord(phrase).split(" ").filter((w) => w.length > 2)) {
+      for (const item of list) {
+        const ratio = editDistance(want, item.token) / Math.max(want.length, item.token.length)
+        if (ratio < score) { score = ratio; best = { start: item.word.start, end: item.word.end, text: item.word.text, line: item.line } }
+      }
+    }
+    return best
+  }
   /** FW.find("two people", { who }) -> every place those words are spoken: [{ start, end, text, line }] */
   FW.find = function (phrase, o = {}) {
     const want = normWord(phrase).split(" ").filter(Boolean)
@@ -73,11 +99,16 @@
     if (/^-?\d*\.?\d+$/.test(phrase.trim()) && !m[2] && !m[3]) return Number(phrase) + (m && m[4] ? (m[4] === "-" ? -1 : 1) * Number(m[5]) : 0)
     const nth = Number((m && m[3]) || o.nth || 1)
     const hits = FW.find(phrase, o)
-    const hit = hits[nth - 1]
+    let hit = hits[nth - 1] || hits[hits.length - 1] || nearestWord(phrase, o)
     if (!hit) {
+      // A cue that matches nothing must not kill the scene (everything after it would never animate).
+      // Warn, and put the moment where the scene's words are, so the beat still lands in the voice.
       const spoken = spokenTokens(o.who).map((x) => x.word.text).filter((w, i, a) => a.indexOf(w) === i).join(" ")
-      throw new Error('FW.at("' + query + '"): "' + phrase + '" is ' + (hits.length ? "spoken only " + hits.length + " time(s)" : "not spoken") +
-        " in this scene. Words in its lines: " + (spoken.slice(0, 400) || "(none: the scene has no lines)"))
+      console.warn('FW.at("' + query + '"): "' + phrase + '" is not spoken in this scene, so it was placed by guess. Words in its lines: ' + spoken.slice(0, 300))
+      const list = spokenTokens(o.who)
+      hit = list.length ? { start: list[Math.floor(list.length / 2)].word.start, end: list[Math.floor(list.length / 2)].word.end } : { start: 0, end: 0 }
+    } else if (!hits[nth - 1]) {
+      console.warn('FW.at("' + query + '"): used the closest spoken words "' + (hit.text || "") + '".')
     }
     let t = m && m[2] === "end" ? hit.end : hit.start
     if (m && m[4]) t += (m[4] === "-" ? -1 : 1) * Number(m[5])
@@ -458,7 +489,7 @@
     } else {
       const els = resolve(target)
       const el = els[0]
-      if (!el) throw new Error("FW.focus: nothing matches " + target)
+      if (!el) { console.warn("FW.focus: nothing matches " + target + ", so the camera stays where it is."); return FW }
       const rects = els.map((e) => e.getBoundingClientRect())
       const left = Math.min(...rects.map((q) => q.left)), top = Math.min(...rects.map((q) => q.top))
       const r = { left, top, width: Math.max(...rects.map((q) => q.right)) - left, height: Math.max(...rects.map((q) => q.bottom)) - top }

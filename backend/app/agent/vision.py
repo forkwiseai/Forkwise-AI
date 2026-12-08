@@ -22,8 +22,17 @@ PROMPT = ("You are the eyes of a software agent that cannot see images. Below is
           "No praise, no preamble, at most 220 words.")
 
 
-def model_for(run):
+READ_PROMPT = ("You are the eyes of a software agent that cannot see images. Below is {what}. "
+               "First transcribe ALL of its text exactly as written, in its original language and script, keeping the reading order "
+               "and structure: headings, numbered questions with their options, tables as rows separated by |, form fields with their values. "
+               "Mark anything you cannot read as [unclear]. Then, under the heading 'Pictures:', describe each figure, diagram, chart or photo "
+               "in one or two sentences, with the numbers or labels it shows. Do not answer questions, summarise or add anything that is not there.")
+
+
+def model_for(run, allow_self=False):
     if getattr(run, "vision", False):
+        if allow_self and getattr(run, "model", None):
+            return run.model
         return None
     user = run.user or {}
     settings = db.load_json(user.get("settings"), {})
@@ -45,6 +54,32 @@ def model_for(run):
         if model.get("vision") and plans.allows(user, model):
             return model
     return None
+
+
+async def transcribe(run, image, what="an image the user gave"):
+    """Exact text and a short picture description for an image or scanned page (a data: URL).
+    Returns (text, model label) or ("", "") when no vision model is available or the call fails."""
+    model = model_for(run, allow_self=True)
+    if model is None or not image:
+        return "", ""
+    from app.agent import llm, runs
+    messages = [{"role": "user", "content": [
+        {"type": "text", "text": READ_PROMPT.format(what=what)},
+        {"type": "image_url", "image_url": {"url": image}},
+    ]}]
+    try:
+        answer = await llm.stream_chat(model, messages, tools=None, max_tokens=3000, temperature=0.1, stop_flag=getattr(run, "stop_flag", None))
+    except Exception:
+        return "", ""
+    usage = answer.get("usage") or {}
+    run.tokens_in = getattr(run, "tokens_in", 0) + usage.get("prompt_tokens", 0)
+    run.tokens_out = getattr(run, "tokens_out", 0) + usage.get("completion_tokens", 0)
+    answer.setdefault("model_key", model["key"])
+    try:
+        runs.charge(run, answer)
+    except Exception:
+        pass
+    return (answer.get("content") or "").strip(), model.get("label", "a vision model")
 
 
 async def describe(run, image, where=""):

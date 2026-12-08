@@ -21,6 +21,7 @@ RUN apt-get update \
     && (apt-get install -y --no-install-recommends fonts-vazirmatn || true) \
     && (apt-get install -y --no-install-recommends fonts-noto-core fonts-noto-color-emoji || true) \
     && (apt-get install -y --no-install-recommends python3-cairo fonts-inter fonts-jetbrains-mono || true) \
+    && (apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng tesseract-ocr-fas tesseract-ocr-ara || true) \
     && rm -rf /var/lib/apt/lists/*
 
 RUN pip install --no-cache-dir playwright==1.49.1 \

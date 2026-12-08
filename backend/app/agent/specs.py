@@ -23,10 +23,11 @@ def boolean(description):
 
 
 BUILTIN = [
-    fn("read_file", "Read a text file with line numbers. Use offset and limit for big files. Images are shown to you when your model can see.", {
+    fn("read_file", "Read a file. Text files come with line numbers (use offset and limit for big ones). PDFs come as text page by page; scanned pages are read for you (use pages for long PDFs). Pictures are shown to you if your model can see, otherwise their text and content are read out for you. Never claim to have read a file you did not open with this tool.", {
         "path": string("File path, relative to the project folder or absolute inside it."),
         "offset": integer("First line to read, starting at 1."),
         "limit": integer("How many lines to read, default 800."),
+        "pages": string("PDF only: which pages, for example 1-5 or 2,7. Default: all."),
     }, ["path"]),
     fn("write_file", "Create a new file or replace a whole file. Folders are created for you. Prefer edit_file for small changes in existing files.", {
         "path": string("File path."),

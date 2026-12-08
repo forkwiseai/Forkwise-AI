@@ -105,7 +105,7 @@ async def verify(run):
     return problems
 
 
-DOC_FIND = "find . -maxdepth 6 -type f \\( -iname '*.pptx' -o -iname '*.pdf' -o -iname '*.docx' \\) -newermt @{since} -not -path '*/node_modules/*' -not -path '*/.git/*' 2>/dev/null | head -20"
+DOC_FIND = "find . -maxdepth 6 -type f \\( -iname '*.pptx' -o -iname '*.pdf' -o -iname '*.docx' \\) -newermt @{since} -not -path './uploads/*' -not -path '*/node_modules/*' -not -path '*/.git/*' 2>/dev/null | head -20"
 
 
 async def verify_documents(run):

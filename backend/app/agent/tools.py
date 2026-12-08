@@ -129,10 +129,11 @@ async def read_file(run, args):
     if target.is_dir():
         return result(rel + " is a folder. Use list_dir.", ok=False)
     if target.suffix.lower() in IMAGE_TYPES:
-        image = None
         if run.vision:
-            image = image_data(target)
-        return result("Image " + rel + " (" + str(target.stat().st_size) + " bytes).", meta={"image": rel}, image=image)
+            return result("Image " + rel + " (" + str(target.stat().st_size) + " bytes), attached below.", meta={"image": rel}, image=image_data(target))
+        return result(await read_picture(run, target, rel), meta={"image": rel})
+    if target.suffix.lower() == ".pdf":
+        return result(await read_pdf(run, target, rel, args.get("pages")), meta={"pdf": rel})
     raw = target.read_bytes()
     if b"\x00" in raw[:4000]:
         return result(rel + " is a binary file of " + str(len(raw)) + " bytes.", ok=False)
@@ -142,9 +143,117 @@ async def read_file(run, args):
     return result(short(numbered(text, args.get("offset"), args.get("limit"))), meta={"lines": lines})
 
 
+
+OCR_LANGS = "eng+fas+ara"
+PDF_PAGE_TEXT = 40
+PDF_SCAN_PAGES = 8
+
+
+async def ocr_text(run, rel):
+    """Text of a picture from Tesseract in the sandbox, or "" when it is not installed or finds nothing."""
+    out = await sandbox.run(run.wid, "command -v tesseract >/dev/null && tesseract " + shlex.quote(rel) + " stdout -l " + OCR_LANGS + " 2>/dev/null", timeout=180, limit=30000)
+    return (out.get("output") or "").strip() if out.get("code") == 0 else ""
+
+
+async def read_picture(run, target, rel, what=""):
+    """Words for a picture the working model cannot see: a vision model reads it, else OCR. Never pretends."""
+    from app.agent import vision
+    words, label = await vision.transcribe(run, image_data(target), what or ("the image " + rel))
+    if words:
+        return "Image " + rel + ". Your model cannot see pictures, so " + label + " read it for you:\n\n" + words
+    found = await ocr_text(run, rel)
+    if found:
+        return ("Image " + rel + ". Your model cannot see pictures and no vision model is set up, so this is the text OCR found "
+                "(layout and pictures are lost, letters can be wrong):\n\n" + short(found, 20000))
+    return ("Image " + rel + " (" + str(target.stat().st_size) + " bytes). You cannot see it: your model has no vision, no vision model is "
+            "set up and OCR found no text. Do not guess what it shows. Tell the user, and ask them to type the important parts or to choose a model that can see.")
+
+
+def page_range(text, total):
+    """'3', '2-5', '1,4,7' -> sorted page numbers within 1..total."""
+    pages = []
+    for part in str(text or "").replace(" ", "").split(","):
+        if not part:
+            continue
+        if "-" in part:
+            a, _, b = part.partition("-")
+            if a.isdigit() and b.isdigit():
+                pages.extend(range(int(a), int(b) + 1))
+        elif part.isdigit():
+            pages.append(int(part))
+    return sorted(set(p for p in pages if 1 <= p <= total))
+
+
+async def read_pdf(run, target, rel, wanted=None):
+    """The text of a PDF page by page. Scanned pages (no text layer) are rendered and read like pictures."""
+    quoted = shlex.quote(rel)
+    count = await sandbox.run(run.wid, "pdfinfo " + quoted + " 2>/dev/null | awk '/^Pages:/{print $2}'", timeout=30, limit=200)
+    total = int((count.get("output") or "0").strip() or 0) if (count.get("output") or "").strip().isdigit() else 0
+    if total == 0:
+        return rel + " could not be opened as a PDF (it may be damaged or protected)."
+    pages = page_range(wanted, total) or list(range(1, total + 1))
+    out = await sandbox.run(run.wid, "pdftotext -layout -f " + str(pages[0]) + " -l " + str(pages[-1]) + " " + quoted + " - 2>/dev/null", timeout=120, limit=400000)
+    texts = (out.get("output") or "").split("\f")
+    parts = []
+    scanned = []
+    for offset, number in enumerate(range(pages[0], pages[-1] + 1)):
+        if number not in pages:
+            continue
+        text = texts[offset].strip() if offset < len(texts) else ""
+        if len(text) >= PDF_PAGE_TEXT:
+            parts.append("--- page " + str(number) + " ---\n" + text)
+        else:
+            scanned.append(number)
+    note = ""
+    if scanned:
+        todo = scanned[:PDF_SCAN_PAGES]
+        folder = ".forkwise/pdfpages"
+        for number in todo:
+            image_rel = folder + "/" + target.stem[:40] + "-p" + str(number)
+            await sandbox.run(run.wid, "mkdir -p " + folder + " && pdftoppm -r 140 -png -singlefile -f " + str(number) + " -l " + str(number) + " " + quoted + " " + shlex.quote(image_rel), timeout=120, limit=2000)
+            image = sandbox.resolve(run.wid, image_rel + ".png")
+            if not image.exists():
+                parts.append("--- page " + str(number) + " ---\n[could not render this page]")
+                continue
+            if run.vision:
+                words, label = "", ""
+                from app.agent import vision
+                words, label = await vision.transcribe(run, image_data(image), "page " + str(number) + " of the scanned PDF " + rel)
+                parts.append("--- page " + str(number) + " (scanned, read by " + (label or "OCR") + ") ---\n" + (words or await ocr_text(run, image_rel + ".png") or "[no text found]"))
+            else:
+                parts.append("--- page " + str(number) + " (scanned) ---\n" + await read_picture(run, image, image_rel + ".png", "page " + str(number) + " of the scanned PDF " + rel))
+        if len(scanned) > len(todo):
+            rest = scanned[len(todo):]
+            note = ("\n\n" + str(len(rest)) + " more scanned page(s) were not read yet (" + ", ".join(str(n) for n in rest[:20]) +
+                    "). Read them with read_file path=" + rel + " pages=" + str(rest[0]) + "-" + str(rest[min(len(rest), PDF_SCAN_PAGES) - 1]) + ".")
+    parts.sort(key=lambda item: int(re.search(r"page (\d+)", item).group(1)))
+    head = rel + ": " + str(total) + " page(s)" + (", " + str(len(scanned)) + " of the pages shown are scanned pictures" if scanned else "") + ".\n\n"
+    return head + short("\n\n".join(parts), 60000) + note
+
+
+UPLOAD_NOTE = ("{rel} is a file the user uploaded. Their originals are never changed: write your result to a new file "
+               "(for example outputs/{name} or {stem}-edited{suffix}) and leave {rel} as it is.")
+UPLOAD_TOUCH = re.compile(r"(?:^|[;&|\s])(?:rm|mv|shred|truncate|unlink)\b[^;&|]*\buploads/|>\s*['\"]?(?:\./|/workspace/)?uploads/[^\s;&|]+|\bsed\s+-i[^;&|]*\buploads/")
+
+
+def upload_original(run, target, rel):
+    """Text that refuses a change to a file the user uploaded, or "" when the path is not one."""
+    parts = str(rel or "").replace("\\", "/").split("/")
+    if not parts or parts[0] != "uploads" or not Path(target).exists():
+        return ""
+    name = parts[-1]
+    stem, dot, ext = name.rpartition(".")
+    if not dot:
+        stem, ext = name, ""
+    return UPLOAD_NOTE.format(rel=rel, name=name, stem="outputs/" + stem, suffix=("." + ext) if ext else "")
+
+
 async def write_file(run, args):
     target = sandbox.resolve(run.wid, args.get("path"))
     rel = sandbox.relative(run.wid, target)
+    refused = upload_original(run, target, rel)
+    if refused:
+        return result(refused, ok=False)
     content = args.get("content")
     if content is None:
         return result("content is missing.", ok=False)
@@ -252,6 +361,9 @@ async def apply_edits(run, path, edits):
     rel = sandbox.relative(run.wid, target)
     if not target.exists():
         return result("File not found: " + rel + ". Use write_file to create it.", ok=False)
+    refused = upload_original(run, target, rel)
+    if refused:
+        return result(refused, ok=False)
     old = target.read_text(encoding="utf-8", errors="replace")
     text = old
     number = 1
@@ -407,6 +519,9 @@ async def bash(run, args, call_id):
     blocked = blocked_command(run, command)
     if blocked:
         return result("This command is blocked by the project settings (" + blocked + ").", ok=False)
+    if UPLOAD_TOUCH.search(command):
+        return result("This command would delete, move or overwrite a file in uploads/, which holds the user's original files. "
+                      "Copy what you need (cp uploads/x outputs/x) and change the copy instead.", ok=False)
     if args.get("run_in_background"):
         job = await sandbox.start_background(run.wid, command, args.get("description") or "")
         await run.sleep(2)
@@ -1095,11 +1210,20 @@ async def draw_action(run, args, action, folder, rel):
         ok, log = await video.run_draw(run, folder, argv, 5400)
         video_path = folder / output
         if not video_path.exists():
-            return result("The render failed:\n" + short(log, 10000), ok=False)
+            return result("The render failed. " + failure_lines(log) + "\n\nLog (shortened):\n" + short(log, 8000), ok=False)
         meta = {"file": rel + "/" + output, "size": video_path.stat().st_size, "kind": "video", "caption": "Draft preview" if draft else ""}
         run.emit("file", meta)
         return result(short(log, 4000) + "\n\nLook at stills of the busiest moments (draw_still) if you have not, then tell the user where the file is.", ok=ok, meta=meta)
     return result("Unknown draw action " + action + ". Use draw_new, draw_check, draw_still or draw_render.", ok=False)
+
+
+def failure_lines(log):
+    """The lines that say why a command failed, pulled to the top so a long log of warnings cannot hide them."""
+    lines = [line.rstrip() for line in str(log or "").splitlines() if line.strip()]
+    picked = [line for line in lines if line.startswith(("RENDER FAILED", "ERROR:", "Error:", "Traceback")) or "Error:" in line[:80]]
+    tail = [line for line in lines[-6:] if line not in picked]
+    found = picked[-6:] + tail
+    return ("Why:\n" + "\n".join(found)) if found else "No reason was printed."
 
 
 async def video_tool(run, args):
@@ -1131,7 +1255,7 @@ async def video_tool(run, args):
             ok = ok and seen
             log += "\n\n" + more
         return result(short(log, 12000) + ("" if ok else
-                      "\n\nFix these before rendering: a render runs the same check first and will refuse to start."), ok=ok)
+                      "\n\nOnly BLOCK problems stop a render. Fix the errors that matter most, then render: a draft shows more than another round of checks."), ok=ok)
     if action == "voice":
         ok, log = await video.run_engine(run, folder, ["voice", "."], 900)
         return result(short(log, 12000), ok=ok)
@@ -1173,10 +1297,10 @@ async def video_tool(run, args):
         video_path = folder / output
         if not video_path.exists():
             if "Refusing to render" in (log or ""):
-                return result("The render did not start: the project check found errors.\n\n" + short(log, 10000)
+                return result("The render did not start: something it needs is missing (BLOCK lines below).\n\n" + short(log, 10000)
                               + "\n\nFix the scenes and project.json, then render again. Nothing was rendered, "
                                 "so nothing is lost.", ok=False)
-            return result("The render failed:\n" + short(log, 10000), ok=False)
+            return result("The render failed. " + failure_lines(log) + "\n\nLog (shortened):\n" + short(log, 8000), ok=False)
         meta = {"file": rel + "/" + output, "size": video_path.stat().st_size, "kind": "video", "caption": "Draft preview" if draft else ""}
         sheet = folder / (str(Path(output).with_suffix("")) + "-sheet.png")
         if sheet.exists():

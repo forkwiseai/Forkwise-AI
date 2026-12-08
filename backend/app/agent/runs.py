@@ -191,6 +191,8 @@ def build_context(run):
             messages.append({"role": "user", "content": "[Summary of the earlier part of this chat, written when the context got long]\n" + row["content"]})
             messages.append({"role": "assistant", "content": "Understood. I will continue from this summary."})
         elif role == "assistant":
+            if row["hidden"] and db.load_json(row["meta"], {}).get("retracted"):
+                continue
             calls = db.load_json(row["tool_calls"], [])
             message = {"role": "assistant", "content": row["content"] or ""}
             if len(calls) > 0:
@@ -422,8 +424,25 @@ If there is a previous summary in the text, merge it into the new one: nothing f
 
 RTL_SCRIPT = re.compile(r"[\u0600-\u06FF\u0590-\u05FF]")
 LATIN = re.compile(r"[A-Za-z]")
-STRAY_SCRIPT = re.compile(r"[\uac00-\ud7af\u3040-\u30ff\u4e00-\u9fff\u0400-\u04ff]")
+STRAY_SCRIPT = re.compile(r"[\uac00-\ud7af\u1100-\u11ff\u3040-\u30ff\u4e00-\u9fff\u0400-\u04ff\u0900-\u097f\u0e00-\u0e7f]")
+STRAY_RUN = re.compile(r"[\uac00-\ud7af\u1100-\u11ff\u3040-\u30ff\u4e00-\u9fff\u0400-\u04ff\u0900-\u097f\u0e00-\u0e7f]+")
 GERMAN_HINT = re.compile(r"\b(und|nicht|abgeschlossen|Zusammenfassung|Seiten|wurde)\b")
+# A question about another language may rightly be answered with its letters.
+LANGUAGE_TALK = re.compile(r"translat|languag|japanese|korean|chinese|mandarin|russian|cyrillic|hindi|thai|kanji|hangul|"
+                           r"ترجمه|زبان|ژاپنی|کره\u200c?ای|چینی|روسی|هندی|تایلندی", re.I)
+CODE_OR_LINK = re.compile(r"```.*?```|`[^`]*`|https?://\S+|[\w./-]+\.(?:jsx?|tsx?|py|css|html|json|md)\b", re.S)
+
+
+def garbled(text, asked):
+    """True when an answer is turning into a mix of alphabets: letters from three or more separate places in a
+    script the user never used. Open models served cheaply do this (a Persian answer about a game came back
+    with Korean, Japanese, Cyrillic and Turkish words in every line); the answer is lost, so stop it early."""
+    asked = str(asked or "")
+    if STRAY_SCRIPT.search(asked) or LANGUAGE_TALK.search(asked):
+        return False
+    plain = CODE_OR_LINK.sub(" ", str(text or ""))
+    runs_found = STRAY_RUN.findall(plain)
+    return len(runs_found) >= 3 and sum(len(item) for item in runs_found) >= 6
 
 
 def language_problem(request, content):
@@ -431,11 +450,11 @@ def language_problem(request, content):
     or stray Korean in a Persian chat is losing track; ask it to write the answer again."""
     text = str(content or "")
     asked = str(request or "")
-    plain = re.sub(r"```.*?```|`[^`]*`|https?://\S+|[\w./-]+\.(?:jsx?|tsx?|py|css|html|json|md)\b", " ", text, flags=re.S)
+    plain = CODE_OR_LINK.sub(" ", text)
     if len(plain.strip()) < 120:
         return ""
     stray = STRAY_SCRIPT.findall(plain)
-    if stray and not STRAY_SCRIPT.search(asked):
+    if stray and not STRAY_SCRIPT.search(asked) and not LANGUAGE_TALK.search(asked):
         return "Your answer contains characters from another writing system (" + "".join(stray[:6]) + ") that do not belong in it. Write the whole answer again, cleanly, in the user's language."
     if len(RTL_SCRIPT.findall(asked)) >= 10:
         rtl, latin = len(RTL_SCRIPT.findall(plain)), len(LATIN.findall(plain))
@@ -445,6 +464,41 @@ def language_problem(request, content):
 
 
 SUMMARY_SECTIONS = ("## goal", "## done so far", "## files and state", "## still to do")
+
+
+def alternative_model(run, avoid_key):
+    """Another server model to ask after a garbled answer, or None (a person's own model is never swapped)."""
+    model = run.model or {}
+    if model.get("own") or not config.FAILOVER:
+        return None
+    for item in llm.candidates_for(model):
+        if item["key"] != avoid_key and not llm.cooling(item):
+            return item
+    return None
+
+
+def retract(run, message_id, step):
+    """Takes a saved answer back: hidden from the person and left out of what the model sees next."""
+    row = db.one_row("SELECT meta FROM messages WHERE id = ?", (message_id,))
+    meta = db.load_json(row["meta"], {}) if row else {}
+    meta["retracted"] = True
+    db.execute("UPDATE messages SET hidden = 1, meta = ? WHERE id = ?", (json.dumps(meta), message_id))
+    run.emit("retract", {"id": message_id, "step": step})
+
+
+def ask_again(run, bad_key, why):
+    """After a garbled or wrong-language answer: count it against the model, ask once more, from another model
+    when there is one, a little cooler. Returns the note for the model."""
+    llm.record_turn(bad_key, False)
+    other = alternative_model(run, bad_key)
+    run.next_model = other
+    run.next_temperature = 0.4
+    if other is not None:
+        run.emit("notice", {"text": why + " It was discarded and " + (other.get("label") or other["key"]) + " is answering instead."})
+    else:
+        run.emit("notice", {"text": why + " It was discarded and the answer is being written again."})
+    return ("Write your answer to the user's last message again from the start, in the user's language only. Use only that language's "
+            "alphabet: no words in other alphabets or languages, apart from names, code, file names and links. Keep it clear and correct.")
 
 
 def summary_ok(text):
@@ -631,6 +685,52 @@ def warn_if_stuck(run, name, args, outcome):
         save_message(run.chat["id"], "note", "Six calls in a row failed. Pause, write down in one short paragraph what you know and what you assumed, and verify the assumption with a simple check before continuing.", hidden=1)
 
 
+TROUBLE_QUOTED = re.compile(r'"[^"\n]{0,200}"|\'[^\'\n]{0,200}\'|«[^»\n]{0,200}»')
+TROUBLE_FILE = re.compile(r"[\w./-]+\.(?:html?|jsx?|tsx?|py|css|json|mp4|png|md|txt)\b")
+TROUBLE_LINE = re.compile(r"error|fail|refus|did not|not found|exception|traceback|cannot|could not|invalid|missing", re.I)
+TROUBLE_WARN, TROUBLE_PUSH, TROUBLE_STOP = 3, 5, 7
+
+
+def trouble_signature(name, outcome):
+    """The same problem seen again, whatever the details: a lint error about different words, a render refused at
+    another second, the same crash on another file. One video task hit one such problem 46 times in 44 hours."""
+    if outcome.get("ok"):
+        return ""
+    every = [line.strip() for line in str(outcome.get("text") or "").splitlines() if line.strip()]
+    first = next((index for index, line in enumerate(every) if TROUBLE_LINE.search(line)), 0)
+    text = " | ".join(every[first:first + 3])
+    text = TROUBLE_QUOTED.sub("Q", text)
+    text = TROUBLE_FILE.sub("F", text)
+    text = re.sub(r"\d+(?:\.\d+)?", "N", text)
+    text = re.sub(r"\s+", " ", text).strip()
+    return (name + ": " + text)[:180] if text else ""
+
+
+def repeat_trouble(run, name, outcome):
+    """Counts how often the same problem comes back and escalates: change approach, then rethink with the advisor,
+    then stop and tell the person instead of burning hours and money in a circle."""
+    signature = trouble_signature(name, outcome)
+    if not signature:
+        return
+    counts = getattr(run, "troubles", None)
+    if counts is None:
+        counts = run.troubles = {}
+    counts[signature] = counts.get(signature, 0) + 1
+    seen = counts[signature]
+    example = str(outcome.get("text") or "")[:900]
+    if seen == TROUBLE_WARN:
+        save_message(run.chat["id"], "note", "The same problem has now come back " + str(seen) + " times (" + signature + "). Fixing its symptoms one by one is not working. Find what causes all of them at once and fix that, or choose a different way to reach the goal.\nLatest:\n" + example, hidden=1)
+        run.emit("notice", {"text": "The same problem came back " + str(seen) + " times, so the agent was told to change its approach."})
+        run.want_advice = "The same problem keeps coming back (" + str(seen) + " times): " + signature + "\nLatest output:\n" + example + "\nWhat is the real cause and what should the agent do differently?"
+    elif seen == TROUBLE_PUSH:
+        save_message(run.chat["id"], "note", "This problem has come back " + str(seen) + " times. Stop and rethink: write down in two sentences why your fixes have not worked, then take a clearly different route (a simpler design, another tool, or removing the part that fails). If the problem is outside your control, stop and tell the user exactly what blocks you and what they can do.", hidden=1)
+        run.want_advice = "Fifth repeat of the same problem: " + signature + "\n" + example + "\nPropose a clearly different route."
+    elif seen >= TROUBLE_STOP and not getattr(run, "wrap_up", False):
+        run.wrap_up = True
+        save_message(run.chat["id"], "note", "Stop working on this now: the same problem has come back " + str(seen) + " times and more attempts are only costing the user time and money. Do not call any more tools. Write the user a short, honest report in their language: what is finished, what keeps failing and why you think it fails, and the one or two options they have (for example a different approach, a stronger model, or something they need to provide).", hidden=1)
+        run.emit("notice", {"text": "The agent kept hitting the same problem, so it is stopping to report instead of going in circles."})
+
+
 def sent_chars(run, messages):
     return len(json.dumps(messages, ensure_ascii=False, default=str)) + toolcatalog.size(run.tool_specs or [])
 
@@ -693,6 +793,16 @@ async def make_title(run, first_text, answer):
     run.emit("title", {"title": title})
 
 
+class StreamGuard:
+    """What the model stream checks to stop early: the Stop button, or an answer that has turned into garbage."""
+
+    def __init__(self, run):
+        self.run = run
+
+    def is_set(self):
+        return self.run.stop_flag.is_set() or getattr(self.run, "garbled", False)
+
+
 def reset_stream(run):
     run.leak_text = ""
     run.leak_sent = 0
@@ -703,6 +813,12 @@ def stream_text(run, step, data):
     if getattr(run, "leak_blocked", False):
         return
     run.leak_text = getattr(run, "leak_text", "") + data
+    if not getattr(run, "garbled", False) and len(run.leak_text) > 80 and garbled(run.leak_text, getattr(run, "request", "")):
+        # Take it off the screen at once and stop paying for the rest of it; run_main asks again.
+        run.garbled = True
+        run.leak_blocked = True
+        run.emit("text_reset", {"step": step})
+        return
     sent = getattr(run, "leak_sent", 0)
     cut = leaks.first_marker(run.leak_text)
     if cut >= 0:
@@ -914,12 +1030,18 @@ async def model_turn(run, step):
         await handle_delta(run, step, kind, data)
 
     answer = None
+    chosen = getattr(run, "next_model", None) or run.model
+    temperature = getattr(run, "next_temperature", None)
+    run.next_model = None
+    run.next_temperature = None
     for attempt in range(4):
         if attempt > 0:
             run.emit("text_reset", {"step": step})
         reset_stream(run)
+        run.garbled = False
         try:
-            answer = await llm.stream_chat(run.model, messages, tools=run.tool_specs, on_delta=on_delta, stop_flag=run.stop_flag, effort=run.effort)
+            offered = None if getattr(run, "wrap_up", False) else run.tool_specs
+            answer = await llm.stream_chat(chosen, messages, tools=offered, on_delta=on_delta, temperature=temperature, stop_flag=StreamGuard(run), effort=run.effort)
             flush_stream(run, step)
             learn_size(run, messages, answer)
             break
@@ -1234,6 +1356,15 @@ async def run_main(run, first_text):
             run.tokens_out = run.tokens_out + answer["usage"]["completion_tokens"]
             charge(run, answer)
             calls, content, reasoning, leaked, unknown = recover_calls(answer, run.tool_specs)
+            if getattr(run, "garbled", False) and not run.stop_flag.is_set():
+                run.garbled = False
+                if relanguaged < 3:
+                    relanguaged = relanguaged + 1
+                    note = ask_again(run, answer.get("model_key") or (run.model or {}).get("key", ""), "The answer turned into a mix of alphabets.")
+                    save_message(run.chat["id"], "note", note, hidden=1)
+                    continue
+                content = "I could not write a clean answer: the AI model kept mixing alphabets. Please choose another model in the model picker and send the message again."
+                calls = []
             if answer.get("model_key"):
                 good_turn = (bool(calls) and not unknown) or (bool(content.strip()) and not leaked)
                 llm.record_turn(answer["model_key"], good_turn)
@@ -1275,15 +1406,18 @@ async def run_main(run, first_text):
                     save_message(run.chat["id"], "note", "Your last turn ended with no answer and no tool call. Continue the task: call the next tool, or write your final answer to the user.", hidden=1)
                     continue
                 drift = language_problem(getattr(run, "request", ""), content)
-                if drift and relanguaged < 2:
+                if drift and relanguaged < 3:
                     relanguaged = relanguaged + 1
+                    # The bad answer leaves the context: a model shown its own garbled text copies it again.
+                    retract(run, message_id, step)
+                    ask_again(run, said_meta.get("model", ""), "The answer was not cleanly in the user's language.")
                     save_message(run.chat["id"], "note", drift, hidden=1)
                     continue
                 if run.mode != "plan" and content.strip() and announced_more(content) and promised < 4 and run.changed:
                     promised = promised + 1
                     save_message(run.chat["id"], "note", "You wrote what you will do next but did not call a tool, so nothing happened and the task is not finished. Do it now with a real tool call. Only write a final summary when everything is done and verified.", hidden=1)
                     continue
-                if run.mode != "plan" and run.changed and gates < 3 and not run.stop_flag.is_set():
+                if run.mode != "plan" and run.changed and gates < 3 and not run.stop_flag.is_set() and not getattr(run, "wrap_up", False):
                     run.final_text = content
                     problems = finish_problems(run)
                     if not problems and not run.local and getattr(run, "wrote", None):
@@ -1315,7 +1449,7 @@ async def run_main(run, first_text):
                         run.emit("notice", {"text": "Checking the work before finishing: " + str(len(problems)) + " thing(s) to fix."})
                         save_message(run.chat["id"], "note", "Before you finish, check your work. An automatic review found these problems:\n- " + "\n- ".join(problems) + "\nFix them now and verify by running the project. Then give your final summary. If something truly cannot be done here, say so plainly in the summary.", hidden=1)
                         continue
-                if run.mode != "plan" and unfinished(run.todos) and nudges < 4 and answer["finish"] != "length":
+                if run.mode != "plan" and unfinished(run.todos) and nudges < 4 and answer["finish"] != "length" and not getattr(run, "wrap_up", False):
                     nudges = nudges + 1
                     note = "Your task list still has unfinished items. Continue working until every item is completed and verified, then update the list. If an item is truly impossible, mark the list honestly and explain why."
                     save_message(run.chat["id"], "note", note, hidden=1)
@@ -1343,6 +1477,7 @@ async def run_main(run, first_text):
                 meta["ok"] = outcome["ok"]
                 save_message(run.chat["id"], "tool", outcome["text"], tool_call_id=call["id"], name=name, meta=meta)
                 warn_if_stuck(run, name, args, outcome)
+                repeat_trouble(run, name, outcome)
                 run.emit("tool_end", {"id": call["id"], "ok": outcome["ok"], "text": outcome["text"][:6000], "meta": meta})
                 if outcome["end_turn"]:
                     end_turn = True

@@ -30,6 +30,7 @@ import re
 import shutil
 import subprocess
 import sys
+import traceback
 import time
 from pathlib import Path
 
@@ -1128,19 +1129,21 @@ To change the video, edit these files and ask Forkwise to render it again.
 def command_render(args):
     if not getattr(args, "no_lint", False):
         problems = lint_project(args.project)
-        if print_lint(problems, "Project check (before rendering)"):
-            print("Refusing to render: fix the errors above first. They would cost a long render and give a broken video.")
-            print("If one of them is wrong for this project, render again with --no-lint and say why.")
+        if print_lint(problems, "Project check (before rendering)", limit=12):
+            print("Refusing to render: the BLOCK problems above make the video impossible (missing files, code that does not exist).")
             sys.exit(1)
     project = Project(args.project)
     started = time.time()
     timing = ensure_timing(project)
     if not getattr(args, "no_lint", False):
         print("Inspecting the scenes (frozen stretches, text layout)...")
-        report = asyncio.run(inspect_scenes(project, timing))
-        if print_inspection(project, report):
-            print("Refusing to render: scenes stand still while the voice talks. Fix them, or render with --no-lint and say why.")
-            sys.exit(1)
+        try:
+            report = asyncio.run(inspect_scenes(project, timing))
+            frozen = print_inspection(project, report, limit=10)
+            if frozen:
+                print("Rendering anyway. After the render, fix the frozen stretches above and render those scenes again (--scenes).")
+        except Exception as problem:
+            print("Inspection skipped: %s" % str(problem)[:300])
     if timing.get("warning"):
         print("WARNING: " + timing["warning"])
     if timing.get("providers"):
@@ -1149,7 +1152,12 @@ def command_render(args):
         print("NOTE: " + message)
     indexes = parse_range(args.scenes, len(project.scenes))
     print("Rendering %d scene(s) at %dx%d, %d fps%s..." % (len(indexes), project.width, project.height, project.fps, " (draft: half size, half fps)" if args.draft else ""), flush=True)
-    results = asyncio.run(render_scenes(project, timing, args.draft, indexes, args.workers))
+    try:
+        results = asyncio.run(render_scenes(project, timing, args.draft, indexes, args.workers))
+    except Exception as problem:
+        print("RENDER FAILED: %s: %s" % (type(problem).__name__, str(problem)[:600]), flush=True)
+        traceback.print_exc(limit=6)
+        sys.exit(2)
     output = Path(args.output).resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
     plan, total, captions, chapters = assemble(project, timing, results, indexes, args.draft, output)
@@ -1475,9 +1483,11 @@ async def inspect_scenes(project, timing, limit=5.0, step=1.0):
     return report
 
 
-def print_inspection(project, report):
-    """Prints the findings. Returns the number of blocking ones (scenes frozen while the voice talks)."""
+def print_inspection(project, report, limit=40):
+    """Prints the findings, the worst first and at most `limit` lines of layout warnings in all.
+    Returns the number of frozen stretches (scenes that stand still while the voice talks)."""
     blocking = 0
+    printed = {"layout": 0}
     words = {"cut": 'text cut off by the edge of the frame: "%s"', "small": 'text too small to read on a phone (%spx): "%s"',
              "captions": 'text under the subtitles: "%s"', "overlap": 'text on top of other text: "%s" and "%s"'}
     for entry in report:
@@ -1487,14 +1497,18 @@ def print_inspection(project, report):
             print("  ERROR %s: nothing moves from %.1fs to %.1fs (%.0f s) while the voice talks" % (where, a, b, b - a))
         shown = 0
         for item, at in sorted(entry["layout"].items(), key=lambda kv: kv[1]):
-            if shown >= 4:
+            if shown >= 4 or printed["layout"] >= limit:
                 break
+            printed["layout"] += 1
             kind = item[0]
             text = words[kind] % ((item[2], item[1]) if kind == "small" else item[1:]) if kind != "overlap" else words[kind] % (item[1], item[2])
             print("  warn  %s at %.1fs: %s" % (where, at, text))
             shown += 1
         for error in entry["errors"][:3]:
             print("  ERROR %s: %s" % (where, error[:220]))
+    hidden = sum(len(e["layout"]) for e in report) - printed["layout"]
+    if hidden > 0:
+        print("  (%d more layout warning(s) not shown)" % hidden)
     if blocking:
         print("Frozen stretches lose viewers. Put a move on the words said there: FW.enter(el, \"word\", \"pop\"), FW.focus(el, \"word\"),")
         print("FW.count(el, 0, 100, \"word\"), a character action, or a new background. A scene that must hold still: \"static\": true.")
@@ -1506,7 +1520,7 @@ def command_inspect(args):
     timing = ensure_timing(project)
     report = asyncio.run(inspect_scenes(project, timing))
     blocking = print_inspection(project, report)
-    print("Inspection: %d frozen stretch(es), %d layout warning(s)." % (blocking, sum(len(e["layout"]) for e in report)))
+    print("Inspection: %d frozen stretch(es), %d layout warning(s). They do not stop a render, but fix them for a better video." % (blocking, sum(len(e["layout"]) for e in report)))
     if blocking:
         sys.exit(1)
 
@@ -1704,8 +1718,10 @@ def lint_project(folder):
     """Static check of a project before anything is rendered. Returns a list of
     {level, where, what, fix}. level is 'error' (render is refused) or 'warn'."""
     out = []
-    def bad(where, what, fix):
-        out.append({"level": "error", "where": where, "what": what, "fix": fix})
+    def bad(where, what, fix, fatal=False):
+        # fatal: the video cannot be made (a file is missing, code calls what does not exist). The rest are quality
+        # errors: the render still goes ahead and lists them, because refusing sent weak models round in circles.
+        out.append({"level": "error", "where": where, "what": what, "fix": fix, "fatal": fatal})
     def note(where, what, fix):
         out.append({"level": "warn", "where": where, "what": what, "fix": fix})
 
@@ -1747,7 +1763,7 @@ def lint_project(folder):
             who = line.get("who") or "narrator"
             if who not in voices:
                 bad(where, 'speaker "%s" is not in "voices"' % who,
-                    'Add "%s" to "voices" in project.json, or use one of: %s.' % (who, ", ".join(sorted(voices)) or "none defined"))
+                    'Add "%s" to "voices" in project.json, or use one of: %s.' % (who, ", ".join(sorted(voices)) or "none defined"), fatal=True)
             text = str(line.get("text") or "")
             if text.strip() and script_of(text) != want:
                 bad(where, '"language" is "%s" but this line is written in the other script: %s'
@@ -1770,7 +1786,7 @@ def lint_project(folder):
         ref = hud if isinstance(hud, str) else str((hud or {}).get("file") or "")
         if not (root / ref).is_file():
             bad("project.json hud", "the HUD file %s is missing" % (ref or "(none)"),
-                'Write it (an HTML page with <b data-hud="age"></b> or <b data-hud-count="money"></b>), or remove "hud".')
+                'Write it (an HTML page with <b data-hud="age"></b> or <b data-hud-count="money"></b>), or remove "hud".', fatal=True)
 
     # --- scene files -------------------------------------------------
     scenes_dir = root / "scenes"
@@ -1785,14 +1801,14 @@ def lint_project(folder):
         where = "scene %d (%s)" % (index + 1, rel)
         path = root / rel
         if not path.exists():
-            bad(where, "file is missing", "Write " + rel + " or remove the scene from project.json.")
+            bad(where, "file is missing", "Write " + rel + " or remove the scene from project.json.", fatal=True)
             continue
         html = path.read_text(encoding="utf-8", errors="ignore")
 
         used = set(re.findall(r"\bFW\.([A-Za-z_][A-Za-z0-9_]*)", html))
         for name in sorted(used - api):
             bad(where, "calls FW.%s, which does not exist" % name,
-                "Use the real helpers: " + ", ".join("FW." + n for n in sorted(api)[:14]) + " ... (see the video-making skill).")
+                "Use the real helpers: " + ", ".join("FW." + n for n in sorted(api)[:14]) + " ... (see the video-making skill).", fatal=True)
 
         if not (used & set(MOVES)) and not scene.get("static"):
             bad(where, "nothing in it animates",
@@ -1863,7 +1879,7 @@ def lint_project(folder):
                 continue
             if not (path.parent / ref).resolve().exists():
                 bad(where, "loads %s, which does not exist" % ref,
-                    "Create the file or fix the path (scenes/ is one level below the project folder).")
+                    "Create the file or fix the path (scenes/ is one level below the project folder).", fatal=True)
 
     # --- music and sound files ---------------------------------------
     scene_count = len(project.scenes)
@@ -1872,7 +1888,7 @@ def lint_project(folder):
         where = "music %d (%s)" % (number + 1, ref)
         if ref and not ref.startswith("fw:") and not (root / ref).exists():
             bad(where, "file is missing",
-                "Put the audio file there, or remove the entry. The renderer cannot invent music; use a track the user gave you or none.")
+                "Put the audio file there, or remove the entry. The renderer cannot invent music; use a track the user gave you or none.", fatal=True)
         last = (track or {}).get("end_scene")
         if isinstance(last, int) and last > scene_count:
             note(where, "ends at scene %d but the project has %d scenes" % (last, scene_count), "Fix start_scene and end_scene.")
@@ -1880,7 +1896,7 @@ def lint_project(folder):
         for effect in scene.get("sfx") or []:
             ref = str((effect or {}).get("file") or "")
             if ref and not ref.startswith("fw:") and not (root / ref).exists():
-                bad("scene %d sfx (%s)" % (index + 1, ref), "file is missing", "Use a built-in fw: sound or add the file.")
+                bad("scene %d sfx (%s)" % (index + 1, ref), "file is missing", "Use a built-in fw: sound or add the file.", fatal=True)
 
     # --- shared helper files ----------------------------------------
     for js in sorted((root / "assets").glob("*.js")) if (root / "assets").is_dir() else []:
@@ -1891,7 +1907,7 @@ def lint_project(folder):
                 "Delete it and call FW.* from the scenes. Keep assets/*.js for your own SVG art (a function "
                 "that returns an element), shared colours and constants - those are welcome.")
         for name in sorted(set(re.findall(r"\bFW\.([A-Za-z_][A-Za-z0-9_]*)", text)) - api):
-            bad(rel, "calls FW.%s, which does not exist" % name, "Check the helper names in the video-making skill.")
+            bad(rel, "calls FW.%s, which does not exist" % name, "Check the helper names in the video-making skill.", fatal=True)
 
     # --- stray folders ------------------------------------------------
     for extra in sorted(root.glob("*/assets")):
@@ -1902,15 +1918,24 @@ def lint_project(folder):
     return out
 
 
-def print_lint(problems, title="Project check"):
-    errors = [p for p in problems if p["level"] == "error"]
+def print_lint(problems, title="Project check", limit=30):
+    """Prints blocking problems first, then quality errors, then warnings, at most `limit` items in all.
+    Returns the number of blocking (fatal) problems."""
+    fatal = [p for p in problems if p["level"] == "error" and p.get("fatal")]
+    errors = [p for p in problems if p["level"] == "error" and not p.get("fatal")]
     warns = [p for p in problems if p["level"] == "warn"]
-    print("%s: %d error(s), %d warning(s)" % (title, len(errors), len(warns)))
-    for item in errors + warns:
-        print("  %-5s %s" % ("ERROR" if item["level"] == "error" else "warn", item["where"]))
+    print("%s: %d blocking, %d error(s), %d warning(s)" % (title, len(fatal), len(errors), len(warns)))
+    shown = 0
+    for item in fatal + errors + warns:
+        if shown >= limit:
+            print("  ... and %d more (fix the ones above first)" % (len(fatal) + len(errors) + len(warns) - shown))
+            break
+        label = "BLOCK" if item.get("fatal") else ("ERROR" if item["level"] == "error" else "warn")
+        print("  %-5s %s" % (label, item["where"]))
         print("        %s" % item["what"])
         print("        fix: %s" % item["fix"])
-    return len(errors)
+        shown += 1
+    return len(fatal)
 
 
 def command_lint(args):
@@ -1918,7 +1943,7 @@ def command_lint(args):
     count = print_lint(problems)
     if not problems:
         print("Nothing to fix. The project is ready to render.")
-    if count:
+    if count or any(p["level"] == "error" for p in problems):
         sys.exit(1)
 
 

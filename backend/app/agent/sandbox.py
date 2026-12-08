@@ -48,6 +48,10 @@ def resolve(wid, path):
         return root
     elif text.startswith("~/"):
         text = text[2:]
+    if text.startswith("workspace/") and not (root / "workspace").exists():
+        # "workspace/video/x" written without its leading slash still means the project folder,
+        # not a folder called workspace inside it (that doubled path sent an agent chasing a ghost).
+        text = text[len("workspace/"):]
     target = (root / text).resolve()
     if target != root and root not in target.parents:
         raise ValueError("The path " + str(path) + " is outside the project folder.")
