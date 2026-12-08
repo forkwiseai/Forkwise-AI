@@ -238,6 +238,7 @@
     const exprs = [{ t: -1, dur: 0, name: o.expression || "happy" }]
     const looks = [{ t: -1, dur: 0, x: 0, y: 0 }]
     const waves = []
+    const raises = []
     const jumps = []
     const blinks = []
     const who = o.who
@@ -273,6 +274,46 @@
     c.wave = (t, dur = 1.6, side = "R") => { waves.push({ t, dur, side }); return c }
     c.jump = (t, height = 70, dur = 0.7) => { jumps.push({ t, height, dur }); return c }
     c.blink = (t) => { blinks.push(t); return c }
+    const held = []
+    /** c.where(t): where the character stands at a time (a number or a spoken word): { x, y (feet), h (height) }. */
+    c.where = (t) => { const p = position(FW.time(t)); return { x: p.x, y: p.y, h: c.height * (p.scale || 1) } }
+    /** c.raise(t, dur, side): lift an arm straight up and hold it (raise a flag, a trophy, a fist), then lower it. */
+    c.raise = (t, dur = 1.6, side = "R") => { raises.push({ t, dur, side }); return c }
+    const hands = {
+      R: { group: armFront.lower, x: armFront.x, y: armFront.y + B.upper + B.lower + B.hand * 0.4 },
+      L: { group: armBack.lower, x: armBack.x, y: armBack.y + B.upper + B.lower + B.hand * 0.4 },
+    }
+    /** c.hold(prop, { side, size, color, text }): put a prop in a hand. prop: a FW.props name ("flag", "sign", "phone",
+        "trophy", "briefcase", "coffee", "balloon", "torch", "sword", "book", "money", "microphone"), an SVG string,
+        or a function (g, size) that draws into the group. The prop moves with the arm. */
+    c.hold = (prop, opts = {}) => {
+      const hand = hands[opts.side === "L" ? "L" : "R"]
+      const g = node("g", { class: "fw-held", transform: "translate(" + hand.x + " " + hand.y + ")" }, hand.group)
+      held.push({ g, side: opts.side === "L" ? "L" : "R", x: hand.x, y: hand.y, upright: opts.upright !== false })
+      const size = (opts.size || 1) * B.head * 2.2
+      if (typeof prop === "function") prop(g, size, opts)
+      else if (typeof prop === "string" && prop.trim().startsWith("<")) g.innerHTML = prop
+      else if (FW.props && FW.props[prop]) FW.props[prop](g, size, opts)
+      c.held = g
+      return c
+    }
+    /** c.wear(item, { color }): "cap" | "crown" | "tophat" | "helmet" | "headband" | "beanie", or an SVG string drawn at the head. */
+    c.wear = (item, opts = {}) => {
+      const g = node("g", { class: "fw-worn" }, head)
+      const top = headY - hr * 1.05
+      const color = opts.color || "#e63946"
+      if (item === "crown") node("path", { d: "M " + -hr * 0.8 + " " + (top + hr * 0.25) + " L " + -hr * 0.85 + " " + (top - hr * 0.45) + " L " + -hr * 0.4 + " " + (top - hr * 0.1) + " L 0 " + (top - hr * 0.65) + " L " + hr * 0.4 + " " + (top - hr * 0.1) + " L " + hr * 0.85 + " " + (top - hr * 0.45) + " L " + hr * 0.8 + " " + (top + hr * 0.25) + " Z", fill: opts.color || "#f4c430", stroke: shade(opts.color || "#f4c430", -0.3), "stroke-width": 3 }, g)
+      else if (item === "cap") { node("path", { d: "M " + -hr * 1.02 + " " + (top + hr * 0.45) + " Q 0 " + (top - hr * 0.55) + " " + hr * 1.02 + " " + (top + hr * 0.45) + " Z", fill: color }, g); node("path", { d: "M " + hr * 0.3 + " " + (top + hr * 0.42) + " Q " + hr * 1.3 + " " + (top + hr * 0.35) + " " + hr * 1.55 + " " + (top + hr * 0.55) + " L " + hr * 0.3 + " " + (top + hr * 0.55) + " Z", fill: shade(color, -0.2) }, g) }
+      else if (item === "tophat") { node("rect", { x: -hr * 0.7, y: top - hr * 1.2, width: hr * 1.4, height: hr * 1.35, rx: 4, fill: opts.color || "#1d1d24" }, g); node("rect", { x: -hr * 1.15, y: top + hr * 0.08, width: hr * 2.3, height: hr * 0.22, rx: 6, fill: opts.color || "#1d1d24" }, g) }
+      else if (item === "helmet") node("path", { d: "M " + -hr * 1.12 + " " + (top + hr * 0.75) + " Q " + -hr * 1.2 + " " + (top - hr * 0.6) + " 0 " + (top - hr * 0.62) + " Q " + hr * 1.2 + " " + (top - hr * 0.6) + " " + hr * 1.12 + " " + (top + hr * 0.75) + " Z", fill: opts.color || "#f2c14e", stroke: "#00000033", "stroke-width": 3 }, g)
+      else if (item === "beanie") node("path", { d: "M " + -hr * 1.05 + " " + (top + hr * 0.55) + " Q 0 " + (top - hr * 0.95) + " " + hr * 1.05 + " " + (top + hr * 0.55) + " Z", fill: color }, g)
+      else if (item === "headband") node("rect", { x: -hr * 1.05, y: top + hr * 0.35, width: hr * 2.1, height: hr * 0.22, rx: 6, fill: color }, g)
+      else if (typeof item === "string" && item.trim().startsWith("<")) g.innerHTML = item
+      return c
+    }
+    /** c.parts: the rig groups, to draw your own details on a built-in character: c.add("head", "<path d=.../>"). */
+    c.parts = { root, body, torso, head, face, armFront: armFront.lower, armBack: armBack.lower }
+    c.add = (part, svg) => { const g = node("g", {}, c.parts[part] || head); g.innerHTML = svg; return c }
     if (who) c.say(who)
     /** c.point("handR" | "handL" | "head" | "feet") -> { x, y } in scene pixels at the current frame (use inside FW.onFrame). */
     c.point = (name = "handR") => {
@@ -413,6 +454,12 @@
         if (item.side === "L") { armL0 = lerp(armL0, 150, k); armL1 = lerp(armL1, 20 + wob, k) }
         else { armR0 = lerp(armR0, -150, k); armR1 = lerp(armR1, -20 - wob, k) }
       }
+      for (const item of raises) {
+        if (t < item.t || t > item.t + item.dur + 0.35) continue
+        const k = clamp((t - item.t) / 0.35) * clamp((item.t + item.dur + 0.35 - t) / 0.35)
+        if (item.side === "L") { armL0 = lerp(armL0, 172, k); armL1 = lerp(armL1, 4, k) }
+        else { armR0 = lerp(armR0, -172, k); armR1 = lerp(armR1, -4, k) }
+      }
       // breathing, bob and jumps
       const breathe = Math.sin(t * 2.2) * 1.4
       const bob = -Math.abs(Math.cos(phase)) * (running ? 10 : 5) * w
@@ -436,6 +483,13 @@
       rot(armBack.lower, armL1, armBack.x, armBack.y + armBack.len1)
       rot(armFront.upper, armR0 - breathe, armFront.x, armFront.y)
       rot(armFront.lower, armR1, armFront.x, armFront.y + armFront.len1)
+      // a held prop stays upright (a flag pole, a torch), following the arm only a little
+      for (const item of held) {
+        if (!item.upright) continue
+        const lean = pose.lean + (running ? 7 * w : 2 * w)
+        const turn = item.side === "L" ? lean + armL0 + breathe + armL1 : lean + armR0 - breathe + armR1
+        item.g.setAttribute("transform", "translate(" + item.x + " " + item.y + ") rotate(" + (-turn * 0.88).toFixed(2) + ")")
+      }
       rot(head, pose.head + FW.wiggle(t, 0.35, 2.2, (o.seed || 3)), 0, neckTop)
       if (tail) rot(tail, Math.sin(phase * 1.0 + 0.6) * 10 * w + FW.wiggle(t, 0.5, 3, 9), tail.__pivot[0], tail.__pivot[1])
       // face
@@ -456,7 +510,7 @@
       mouth.setAttribute("d", mouthPath(hr * (0.42 + ex.smile * 0.08), open, ex.smile * (1 - talking * 0.4)))
     })
     // every action takes a time in seconds or a spoken word: sara.wave("hello").walk("ran:end", 2, { to: 1400 })
-    for (const name of ["at", "move", "face", "pose", "walk", "run", "talk", "expression", "look", "wave", "jump", "blink"]) {
+    for (const name of ["at", "move", "face", "pose", "walk", "run", "talk", "expression", "look", "wave", "raise", "jump", "blink"]) {
       const plain = c[name]
       c[name] = (t, ...rest) => {
         if (name === "talk" && typeof rest[0] === "string") rest[0] = FW.time(rest[0])

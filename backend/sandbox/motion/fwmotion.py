@@ -38,7 +38,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import voices  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
-ENGINE_FILES = ("clock.js", "fw.js", "character.js", "scenery.js", "fx.js")
+ENGINE_FILES = ("clock.js", "fw.js", "character.js", "scenery.js", "fx.js", "props.js", "worlds.js", "studio.js")
 ENGINE = "fwmotion-1"
 SIZES = {"16:9": (1920, 1080), "9:16": (1080, 1920), "1:1": (1080, 1080), "4:5": (1080, 1350), "4k": (3840, 2160)}
 RTL = {"fa", "ar", "he", "ur", "ps", "ku"}
@@ -155,6 +155,44 @@ def parse_motion_blur(value):
     return max(2, min(samples, 16)), max(0.1, min(shutter, 1.0))
 
 
+FILM_PAGE = """<!doctype html>
+<html lang="{lang}" dir="{dir}">
+<head><meta charset="utf-8"><title>{name}</title></head>
+<body>
+<div id="stage"></div>
+{scripts}
+<script>FW.film.run()</script>
+</body>
+</html>
+"""
+
+
+def film_scripts(folder):
+    """The project's own engine code, in load order: designs and worlds first, then the film."""
+    found = []
+    for sub in ("cast", "worlds", "props"):
+        found.extend(sorted(path.relative_to(folder).as_posix() for path in (folder / sub).glob("*.js")))
+    if (folder / "film.js").exists():
+        found.append("film.js")
+    return found
+
+
+def film_sources(folder):
+    return "".join((folder / rel).read_text(encoding="utf-8", errors="replace") for rel in film_scripts(folder))
+
+
+def write_film_page(project, index, scene):
+    name = re.sub(r"[^A-Za-z0-9_-]+", "-", str(scene.get("name") or "scene")).strip("-")[:40] or "scene"
+    rel = "build/film/%02d-%s.html" % (index + 1, name)
+    target = project.dir / rel
+    target.parent.mkdir(parents=True, exist_ok=True)
+    scripts = "\n".join('<script src="/%s"></script>' % item for item in film_scripts(project.dir))
+    page = FILM_PAGE.format(lang=project.language, dir="rtl" if project.language in RTL else "ltr", name=name, scripts=scripts)
+    if not target.exists() or target.read_text(encoding="utf-8") != page:
+        target.write_text(page, encoding="utf-8")
+    return rel
+
+
 class Project:
     def __init__(self, folder):
         self.dir = Path(folder).resolve()
@@ -181,15 +219,17 @@ class Project:
         self.scenes = d.get("scenes") or []
         if not self.scenes:
             fail("project.json has no scenes.")
+        self.build = self.dir / "build"
+        self.build.mkdir(exist_ok=True)
         for index, scene in enumerate(self.scenes):
             if isinstance(scene, str):
                 self.scenes[index] = scene = {"file": scene}
             if not scene.get("file"):
-                fail("Scene " + str(index + 1) + " has no file.")
+                # A film scene: staged by the engine from film.js (written) or from this entry (directed).
+                scene["file"] = write_film_page(self, index, scene)
+                scene["film"] = True
             if not (self.dir / scene["file"]).exists():
                 fail("Scene " + str(index + 1) + " file not found: " + scene["file"])
-        self.build = self.dir / "build"
-        self.build.mkdir(exist_ok=True)
 
     def voice_for(self, who):
         voices = self.data.get("voices") or {}
@@ -404,6 +444,9 @@ def font_css():
         ("Baloo Bhaijaan 2", "baloo-bhaijaan-2-latin-500-normal", 500), ("Baloo Bhaijaan 2", "baloo-bhaijaan-2-latin-800-normal", 800),
         ("Fredoka", "fredoka-latin-500-normal", 500), ("Fredoka", "fredoka-latin-700-normal", 700),
         ("Playfair Display", "playfair-display-latin-500-normal", 500), ("Playfair Display", "playfair-display-latin-800-normal", 800),
+        ("Bebas Neue", "bebas-neue-latin-400-normal", 400), ("Anton", "anton-latin-400-normal", 400), ("Bangers", "bangers-latin-400-normal", 400),
+        ("Permanent Marker", "permanent-marker-latin-400-normal", 400), ("Caveat", "caveat-latin-700-normal", 700),
+        ("JetBrains Mono", "jetbrains-mono-latin-400-normal", 400), ("JetBrains Mono", "jetbrains-mono-latin-700-normal", 700),
     ]
     css = []
     for family, name, weight in faces:
@@ -454,6 +497,7 @@ def init_script(project, index, scene_timing, draft):
         "index": index, "number": index + 1, "duration": scene_timing["duration"], "lines": scene_timing["lines"], "fps": project.fps,
         "width": project.width, "height": project.height, "language": project.language, "rtl": project.language in RTL,
         "draft": bool(draft), "data": scene.get("data") or {},
+        "spec": {key: value for key, value in scene.items() if key not in ("file", "film")},
     }
     data["autoMotion"] = project.data.get("auto_motion", True) is not False and not scene.get("static") and scene.get("auto_motion", True) is not False
     hud = hud_markup(project)
@@ -659,7 +703,8 @@ def scene_key(project, index, timing, draft, assets):
     parts = [ENGINE, hashlib.sha1(engine.encode()).hexdigest(), (project.dir / scene["file"]).read_text(encoding="utf-8", errors="replace"),
              json.dumps(scene, ensure_ascii=False, sort_keys=True), json.dumps(timing["scenes"][index], ensure_ascii=False, sort_keys=True),
              str(project.width), str(project.height), str(project.fps), str(bool(draft)), assets, project.language, str(project.motion_blur),
-             hud_markup(project), json.dumps(hud_states(project)[index], ensure_ascii=False, sort_keys=True), str(project.data.get("auto_motion", True))]
+             hud_markup(project), json.dumps(hud_states(project)[index], ensure_ascii=False, sort_keys=True), str(project.data.get("auto_motion", True)),
+             film_sources(project.dir) if scene.get("film") else ""]
     return hashlib.sha1("\n".join(parts).encode()).hexdigest()[:20]
 
 
@@ -1034,9 +1079,9 @@ def assemble(project, timing, results, indexes, draft, output):
             else:
                 print("WARNING: sound effect not found: " + sfx["file"])
     music = []
-    for entry in project.data.get("music") or []:
+    for entry in list(project.data.get("music") or []) + scene_music(project):
         if isinstance(entry, str):
-            entry = {"file": entry}
+            entry = {"file": entry} if not entry.startswith("fw:music:") else {"mood": entry[9:]}
         entry = dict(entry)
         for key in ("start", "end"):
             ref = entry.get(key + "_scene")
@@ -1044,6 +1089,14 @@ def assemble(project, timing, results, indexes, draft, output):
                 position = [p for p in plan if p["index"] == int(ref) - 1]
                 if position:
                     entry[key] = position[0]["start"] + (position[0]["duration"] if key == "end" else 0)
+        if entry.get("mood") and not entry.get("file"):
+            start = float(entry.get("start", 0))
+            end = float(entry.get("end", total))
+            entry["file"] = str(composed(project, str(entry["mood"]), max(2.0, end - start), int(entry.get("seed", 1))))
+            entry.setdefault("volume", 0.32)
+            entry.setdefault("fade_in", 0.8)
+            entry.setdefault("fade_out", 1.2)
+            entry.setdefault("duck", True)
         music.append(entry)
     ass = write_captions(project, timeline, work / "captions.ass", output.with_suffix(".srt"), silent=bool(timing.get("silent")))
     post = current
@@ -1623,6 +1676,37 @@ MOVES = ("tween", "keys", "fromTo", "from", "to", "set", "stagger", "onFrame", "
 MAX_SCENE = 20.0
 
 
+def scene_music(project):
+    """Scenes that name a mood ("music": "tense") get original music, one piece per run of scenes in one mood."""
+    entries = []
+    current = None
+    for index, scene in enumerate(project.scenes):
+        mood = scene.get("music") if isinstance(scene.get("music"), str) else None
+        if mood and current and current["mood"] == mood and current["end_scene"] == index:
+            current["end_scene"] = index + 1
+            continue
+        if mood:
+            current = {"mood": mood, "start_scene": index + 1, "end_scene": index + 1, "seed": index + 1}
+            entries.append(current)
+        else:
+            current = None
+    return entries
+
+
+def composed(project, mood, seconds, seed=1):
+    """A cached original track for a mood and a length (made by composer.py)."""
+    import composer
+    target = project.build / "music" / ("%s-%d-%d.wav" % (re.sub(r"[^a-z0-9]+", "", mood.lower()) or "hopeful", int(round(seconds * 10)), seed))
+    if not target.exists():
+        composer.make(mood.lower(), seconds, target, seed)
+    return target
+
+
+FILM_SETS = ("day-meadow", "sunset-hills", "night-city", "city-day", "rainy-street", "ocean", "space", "desert", "forest", "mountains",
+             "office", "classroom", "studio", "snowy")
+FILM_ACTIONS = ("walk-in", "run-in", "wave", "jump", "raise", "celebrate", "think", "sad", "surprised", "idle")
+
+
 def fw_api():
     """Every name the engine really puts on FW, read from the shipped JS so this never drifts."""
     names = set()
@@ -1804,13 +1888,29 @@ def lint_project(folder):
             bad(where, "file is missing", "Write " + rel + " or remove the scene from project.json.", fatal=True)
             continue
         html = path.read_text(encoding="utf-8", errors="ignore")
+        if scene.get("film"):
+            # A film scene: the engine stages it, from film.js when it is written there, otherwise from this entry.
+            sources = film_sources(root)
+            name = str(scene.get("name") or "")
+            written = bool(name) and re.search(r"FW\.film\.scene\(\s*['\"`]" + re.escape(name) + r"['\"`]", sources)
+            for name_used in sorted(set(re.findall(r"\bFW\.([A-Za-z_][A-Za-z0-9_]*)", sources)) - api):
+                bad(where, "film code calls FW.%s, which does not exist" % name_used, "Check the engine names in the video-making skill.", fatal=True)
+            if not written:
+                if scene.get("set") and str(scene["set"]) not in FILM_SETS and not re.search(r"FW\.worlds\.define\(\s*['\"`]" + re.escape(str(scene["set"])), sources):
+                    note(where, 'set "%s" is not a built-in set or one defined with FW.worlds.define' % scene["set"], "Built-in sets: " + ", ".join(FILM_SETS) + ".")
+                for item in scene.get("cast") or []:
+                    action = (item or {}).get("action") if isinstance(item, dict) else None
+                    if action and action not in FILM_ACTIONS:
+                        note(where, 'cast action "%s" is not known' % action, "Actions: " + ", ".join(FILM_ACTIONS) + ".")
+                continue
+            html = html + "\n" + sources
 
         used = set(re.findall(r"\bFW\.([A-Za-z_][A-Za-z0-9_]*)", html))
         for name in sorted(used - api):
             bad(where, "calls FW.%s, which does not exist" % name,
                 "Use the real helpers: " + ", ".join("FW." + n for n in sorted(api)[:14]) + " ... (see the video-making skill).", fatal=True)
 
-        if not (used & set(MOVES)) and not scene.get("static"):
+        if not (used & set(MOVES)) and not scene.get("static") and not scene.get("film"):
             bad(where, "nothing in it animates",
                 "Every shot moves. Add at least a camera drift (FW.camera) and one FW.tween / FW.keys / "
                 'FW.fromTo, or set "static": true if a frozen frame is really what you want.')
@@ -1877,7 +1977,7 @@ def lint_project(folder):
                     bad(where, "loads %s from the internet" % ref,
                         "The page must not fetch anything. Put the file in assets/ and load it from there.")
                 continue
-            if not (path.parent / ref).resolve().exists():
+            if not ((root / ref.lstrip("/")) if ref.startswith("/") else (path.parent / ref)).resolve().exists():
                 bad(where, "loads %s, which does not exist" % ref,
                     "Create the file or fix the path (scenes/ is one level below the project folder).", fatal=True)
 
@@ -1999,8 +2099,32 @@ EXAMPLE_SCENE = """<!doctype html>
 """
 
 
+FILM_EXAMPLE = """// film.js: the scenes you write yourself, with the whole engine in hand (see the video-making skill).
+// A scene in project.json with a "name" and no "file" runs the builder of that name here; a name with no
+// builder is staged by the director from its project.json entry (set, cast, title, counter, list, music).
+// Your own characters go in cast/*.js (FW.cast.define), your own places in worlds/*.js (FW.worlds.define).
+
+FW.film.scene("opening", (s) => {
+  const set = s.set("sunset-hills")
+  const hero = s.cast("hero", { x: -200 })
+  hero.walk(0.2, 2.6, { to: 760 }).move(0.2, 2.6, { x: 760 })
+  hero.raise("{keyword}", 1.8).hold("flag", { color: "#ffd60a", text: "1" })
+  s.title("{title}", { style: "{style}", at: 0.3, enter: "slam" })
+  s.cam.focus(hero, "{keyword}", { zoom: 1.5, dur: 0.6, hold: 1.2 })
+  s.fx.confetti("{keyword}")
+})
+"""
+
+CAST_EXAMPLE = """// cast/hero.js: a character design used by name: s.cast("hero") or "cast": [{ "design": "hero" }].
+// Every option of FW.character works here; add your own details with c.add("head", "<path .../>").
+FW.cast.define("hero", { kind: "{kind}", top: "#2a9d8f", hair: { style: "short", color: "#2b1d14" }, height: 470 })
+"""
+
+
 def command_init(args):
     folder = Path(args.project)
+    if getattr(args, "mode", "film") == "film":
+        return init_film(folder, args)
     (folder / "scenes").mkdir(parents=True, exist_ok=True)
     (folder / "assets").mkdir(exist_ok=True)
     rtl = args.language in RTL
@@ -2025,6 +2149,47 @@ def command_init(args):
           "shot, staggered eased entrances, a camera that never stops).")
     print("Run `fwmotion.py lint .` whenever you like; a render runs it first and refuses to start if it fails.")
 
+
+
+def command_music(args):
+    import composer
+    composer.make(args.mood, args.seconds, args.output, args.seed)
+    print("Wrote %s (%s, %.1f s)" % (args.output, args.mood, args.seconds))
+
+
+def init_film(folder, args):
+    """A film project: project.json lists the scenes (directed or named in film.js), the engine stages them."""
+    (folder / "cast").mkdir(parents=True, exist_ok=True)
+    (folder / "worlds").mkdir(exist_ok=True)
+    (folder / "assets").mkdir(exist_ok=True)
+    rtl = args.language in RTL
+    keyword = "آغاز" if rtl else "began"
+    if not (folder / "project.json").exists():
+        project = {
+            "title": "Untitled", "size": args.size, "fps": 30, "language": args.language,
+            "voices": {"narrator": {"voice": DEFAULT_VOICES.get(args.language, DEFAULT_VOICES["en"]), "rate": "+0%"}},
+            "transition": {"type": "flash", "duration": 0.3},
+            "captions": {"style": "reveal"},
+            "scenes": [
+                {"name": "opening", "music": "hopeful",
+                 "lines": [{"who": "narrator", "text": ("همه‌چیز از یک رؤیا *%s* شد." % keyword) if rtl else ("It all *%s* with one dream." % keyword)}]},
+                {"name": "numbers", "set": "night-city", "music": "hopeful",
+                 "lines": [{"who": "narrator", "text": "در ده سال، *میلیون‌ها* نفر از آن استفاده کردند." if rtl else "In ten years, *millions* of people used it."}],
+                 "counter": {"from": 0, "to": 1000000, "prefix": "", "suffix": "+", "at": "میلیون‌ها" if rtl else "millions"},
+                 "cast": [{"kind": "woman", "x": "right", "action": "celebrate"}]},
+            ],
+        }
+        (folder / "project.json").write_text(json.dumps(project, ensure_ascii=False, indent=2), encoding="utf-8")
+    if not (folder / "film.js").exists():
+        (folder / "film.js").write_text(FILM_EXAMPLE.replace("{keyword}", keyword).replace("{title}", "رؤیا" if rtl else "THE DREAM")
+                                        .replace("{style}", "persian" if rtl else "headline"), encoding="utf-8")
+    if not (folder / "cast" / "hero.js").exists():
+        (folder / "cast" / "hero.js").write_text(CAST_EXAMPLE.replace("{kind}", "man"), encoding="utf-8")
+    print("Film project ready in " + str(folder) + ":")
+    print("  project.json  the script: scenes in order, their lines (*keyword* marks a beat), set, cast, title, counter, list, music mood")
+    print("  film.js       scenes you write yourself with the engine (scene 1 \"opening\" is an example); scene 2 is staged by the director")
+    print("  cast/, worlds/  your own character designs and places")
+    print("Next: write the script, then `voice`, then `board` to look, then `render`.")
 
 
 # ------------------------------------------------------------------ doctor
@@ -2124,6 +2289,12 @@ def main():
     p.add_argument("project")
     p.add_argument("--size", default="16:9")
     p.add_argument("--language", default="en")
+    p.add_argument("--mode", default="film", choices=["film", "pages"])
+    p = sub.add_parser("music")
+    p.add_argument("mood")
+    p.add_argument("seconds", type=float)
+    p.add_argument("-o", "--output", required=True)
+    p.add_argument("--seed", type=int, default=1)
     p = sub.add_parser("voice")
     p.add_argument("project")
     p = sub.add_parser("still")
@@ -2175,7 +2346,7 @@ def main():
     p = sub.add_parser("doctor")
     p.add_argument("--quick", action="store_true", help="skip starting the browser")
     args = parser.parse_args()
-    {"doctor": command_doctor, "init": command_init, "voice": command_voice, "still": command_still, "board": command_board, "render": command_render, "lint": command_lint, "inspect": command_inspect, "check": command_check, "scenes": command_scenes, "transcribe": command_transcribe, "cuts": command_cuts, "proxies": command_proxies, "beats": command_beats}[args.command](args)
+    {"doctor": command_doctor, "init": command_init, "music": command_music, "voice": command_voice, "still": command_still, "board": command_board, "render": command_render, "lint": command_lint, "inspect": command_inspect, "check": command_check, "scenes": command_scenes, "transcribe": command_transcribe, "cuts": command_cuts, "proxies": command_proxies, "beats": command_beats}[args.command](args)
 
 
 if __name__ == "__main__":

@@ -6,40 +6,108 @@ description: Make and edit professional videos — animated stories with charact
 ---
 # Animated videos with Forkwise Motion
 
-You are the director, animator and editor. There are no templates: every scene is an HTML page that
-you animate with code. The `video` tool records voices, renders the frames in your own sandbox (Chromium, ffmpeg and the voices are already installed; nothing to set up, no account, no card) and hands back the
-video plus its full source. Aim for the quality of a studio explainer or a good kids' cartoon, not a slideshow.
+You are the director, animator and editor, working on a real animation engine. The `video` tool records
+voices, composes music, renders every frame in your own sandbox (Chromium, ffmpeg and the voices are already
+installed; nothing to set up) and hands back the video plus its full source. Aim for the quality of a studio
+explainer or a good cartoon, never a slideshow of text.
 
-Two engines: Forkwise Motion (HTML scenes below) for characters, web pages, screen recordings and Persian or Arabic text; Forkwise Draw (see "Forkwise Draw" further down) for designed motion graphics, data stories and long explainers. Pick one per video.
+## The film engine (start here)
+`video` action `new` makes a **film project** (mode film, the default):
 
-## 0. Rules the render enforces
-`video` action `render` runs `video` action `lint` first and **refuses to start** if any of these is broken.
-Run `lint` yourself whenever you like; it takes a second and costs nothing.
+```
+video/
+  project.json   the script: size, language, voices, and the scenes in order
+  film.js        scenes you write yourself with the engine
+  cast/*.js      your own character designs        worlds/*.js   your own places
+  assets/        pictures, footage, audio the user gave
+```
 
-1. **One scene is one shot.** Hard limit 20 s. An 8 minute video is 60-120 scenes, a 20 minute one 150-300.
-   Six long scenes is not a video, it is six slides.
-2. **Write the dialogue in the project's `language`.** Persian voices cannot read English text and the
-   other way round. The lint compares the script of every line against `language`.
-3. **About 2.5 words of speech per second of video.** 480 s of video needs roughly 1,200 words of script.
-   Under 0.5 words/second the render is refused: the video would be mostly silence.
-4. **Every scene animates.** At least one of `FW.tween FW.keys FW.fromTo FW.stagger FW.onFrame FW.camera
-   FW.draw FW.trim FW.typewriter FW.count FW.particles` per scene. A frozen shot needs `"static": true`
-   in that scene, and you should almost never want it.
-5. **Never write your own animation helpers.** No `window.MyAssets = {sky, hills, character, ...}`, no
-   `function FW_sky()`. Only `FW.*` is driven by the render clock; a home-made copy renders nothing, or
-   renders the same frame 14,400 times. `assets/*.js` is for your own SVG art, colours and constants only.
-6. **Only real `FW.*` names.** The lint knows the engine's actual API and rejects invented ones.
-7. **No scene with no lines running longer than 10 s**, unique `id`s, no file loaded from the internet,
-   no scene file on disk that `project.json` never uses.
+Every scene in `project.json` has a `name` and `lines` (write the important words as `*keyword*`: beats land
+on them). Then each scene is made one of three ways, and you can mix them freely in one film:
 
-8. **No real-time timers.** `setTimeout`, `setInterval` and `requestAnimationFrame` never fire at the right
-   moment in a render, so what they draw is blank. CSS animations and `@keyframes` also run on the browser's
-   clock and are only warned about. Draw from the time (`FW.onFrame`, `FW.tween`, `FW.keys`).
-9. **Every music and sound file must exist.** `fw:whoosh`, `fw:ding` and the other `fw:` sounds are built in;
-   a track like `assets/music/one.mp3` must really be in the project. Do not list music you do not have.
+**1. Directed: describe it, the director stages it.** No code. Use this for most scenes when your model is
+small or the scene is simple; it still moves every second (keywords pop on the word, the camera pushes and
+looks at whoever speaks, characters act and talk with lip-sync).
+```json
+{ "name": "garage", "set": "night-city", "music": "hopeful",
+  "lines": [{ "who": "narrator", "text": "He started in a tiny *garage* with *two* friends." }],
+  "cast": [{ "kind": "man", "who": "elon", "x": "left", "action": "walk-in", "hold": "flag", "holdText": "X" },
+           { "design": "kimbal", "x": "right", "action": "wave" }],
+  "title": "1995", "counter": { "from": 0, "to": 28000, "prefix": "$", "at": "garage" },
+  "list": ["No money", "No office", "One idea"], "confetti": "two", "weather": "rain" }
+```
+- `set`: day-meadow, sunset-hills, night-city, city-day, rainy-street, ocean, space, desert, forest,
+  mountains, office, classroom, studio, snowy, or a place you defined with `FW.worlds.define`.
+- `cast` (up to 4): `kind` girl, boy, woman, man, grandma, grandpa, or `design` (a name from cast/*.js);
+  `x` left / center-left / center / center-right / right or pixels; `action` walk-in, run-in, wave, jump,
+  raise, celebrate, think, sad, surprised, idle; `on` a word to act on; `hold` flag, sign, phone, trophy,
+  briefcase, coffee, balloon, torch, sword, book, money, microphone (`holdText`, `holdColor`); `wear` cap,
+  crown, tophat, helmet, beanie, headband; `expression`; `who` = the speaker name so the mouth moves.
+- `title`, `titleStyle`, `counter`, `list`, `prop`, `image` (a picture with a slow zoom), `keywords: false`,
+  `keywordStyle`, `confetti` (true or a word), `weather` rain/snow.
 
-If the lint flags something that is genuinely right for this project, render with `--no-lint` and tell the
-user why. That should be rare.
+**2. Written: full control with the engine in film.js.** The builder gets `s`:
+```js
+FW.film.scene("garage", (s) => {
+  const set = s.set("night-city")                  // layers: set.sky, far, mid, ground, actors, front
+  FW.rain(set.front, { amount: 0.6 })
+  const elon = s.cast("elon", { x: -200 })         // a design from cast/elon.js, or a kind with options
+  elon.walk(0.2, 2.4, { to: 700 }).move(0.2, 2.4, { x: 700 })
+  elon.hold("flag", { color: "#e63946", text: "X" }).raise("garage", 1.8).expression("garage", "laugh")
+  s.title("THE GARAGE", { style: "neon", at: "garage", enter: "slam" })
+  s.counter({ to: 28000, prefix: "$", at: "two", y: 300 })
+  s.cam.focus(elon, "garage", { zoom: 1.5, hold: 1.2 })   // follows where the character will be
+  s.fx.confetti("two")
+})
+```
+`s.cast`, `s.prop(name, {x, y, size})`, `s.text(words, {style, size, x, y, at, enter, exit})`, `s.title`,
+`s.caption` (lower third), `s.counter`, `s.list`, `s.image`, `s.cam.push/focus/wide/shake`,
+`s.fx.particles/rain/snow/confetti`, `s.enter/exit`, `s.at("word")`, `s.keywords()`, `s.lines`, `s.duration`.
+Characters: `walk run move at face pose talk say expression look wave raise jump blink hold wear add where`;
+every time can be a spoken word ("garage", "garage:end", "garage+0.3"). Text styles: headline, neon, serif,
+comic, outline, tag, persian, lower-third, handwritten, mono. Fonts: Inter, Vazirmatn, Lalezar, Baloo
+Bhaijaan 2, Fredoka, Playfair Display, Bebas Neue, Anton, Bangers, Permanent Marker, Caveat, JetBrains Mono.
+All the lower-level FW helpers (FW.tween, FW.keys, FW.onFrame, FW.particles, FW.draw...) work here too.
+
+**Make it yours.** Nothing is a cage:
+```js
+// cast/elon.js
+FW.cast.define("elon", { kind: "man", top: "#1d1d24", hair: { style: "short", color: "#3b2a1a" }, height: 480 })
+// worlds/mars.js
+FW.worlds.define("mars", (L) => { FW.sky(L.sky, { colors: ["#2b0f0e", "#c1440e"] }); FW.desert(L.mid, { colors: ["#c1440e", "#8a2c0a"] }) })
+// a new prop anyone can hold
+FW.props.rocket = (g, size) => { /* draw SVG into g around (0, 0) */ }
+// details on a built-in character
+elon.add("head", "<path d='M -20 -300 q 20 -30 40 0' stroke='#000' fill='none'/>")
+```
+Raw SVG, canvas, three.js or lottie can go into any layer of a written scene.
+
+**3. Free pages.** A scene with `"file": "scenes/x.html"` is a hand-made page on the same clock (the older
+way; also `video new` with mode `pages`). Use it only for what the engine cannot do.
+
+**Which way, by model:** if you are a small or fast model, or a scene is simple, direct it. Write scenes in
+film.js when the story needs a specific action or look. Never fall back to text on a dark background: every
+scene needs a place (`set` or `image`), people or objects, and movement on the keywords.
+
+**Music:** give scenes a `"music"` mood (hopeful, epic, tense, calm, playful, sad, corporate, lofi, mystery,
+triumphant, action, dreamy). Original music is composed for each run of scenes in one mood and ducks under the
+voice. Do not search the web for music; use the user's own track only if they gave one.
+
+## 0. What the render checks
+`video` action `render` checks the project first. Only **blocking** problems stop it: a missing file, a call
+to an engine function that does not exist, a speaker with no voice. Everything else (frozen stretches, text
+overlaps, cues on words that are not spoken) is reported and the video is rendered anyway, so look at the
+draft and fix what matters most. A cue on a word that is not spoken lands on the closest spoken word.
+
+1. **One scene is one shot.** Up to about 20 s. An 8 minute video is 60-120 scenes, a 20 minute one 150-300.
+2. **Write the dialogue in the project's `language`.** A Persian voice cannot read English and the other way round.
+3. **About 2.5 words of speech per second.** 480 s of video needs about 1,200 words of script. Make the video
+   as long as the user asked: count the words before you build.
+4. **Every scene moves.** Directed scenes always do; in written scenes and pages use the engine on the keywords.
+5. **Only real engine names**, drawn from the time (no setTimeout, setInterval, requestAnimationFrame, CSS
+   animations: they do not run in a render).
+6. **Every music and sound file you list must exist.** `fw:whoosh`, `fw:ding` and the other `fw:` sounds and
+   the music moods are built in.
 
 ## 1. Ask first (one ask_user, with sensible defaults offered)
 - Where it goes and how long: YouTube (16:9, 2-20 min), Reels/TikTok/Shorts (9:16, 15-90 s), feed (1:1 or 4:5).
@@ -64,7 +132,7 @@ Do the arithmetic before you write a single scene file, because it decides how m
 | 20 min YouTube | ~3,000 words | 150-300 |
 
 Write the whole script first, as prose, then cut it into scenes. Writing six empty scenes and hoping the
-visuals fill 8 minutes does not work: it renders as a silent slideshow and the lint will refuse it.
+visuals fill 8 minutes does not work: it renders as a silent slideshow and the lint flags it.
 
 Use `todo_write`: one item per chapter or group of scenes, plus storyboard, draft, final and checking.
 
@@ -151,8 +219,8 @@ FW.camera("#stage", [{ t: 0, zoom: 1 }, { t: FW.duration, x: 60, zoom: 1.1 }])
 - `FW.camera(stage, [{t, x, y, zoom, rotate, shake, ease}])` — children with `data-depth` get parallax (0 far … 1 normal … 1.5 foreground). Make layers bigger than the frame (`inset:-200px`) so moves never show edges.
 - **Word cues.** Every time in FW (`at`, keys `t`, camera `t`, character actions) also takes spoken words: `"nobody"` = the moment it is said,
   `"two people:end"` = when it ends, `"one@2"` = its 2nd time, `"survived+0.3"` / `"real number-0.2"` = offset. `FW.at("words")` returns the second;
-  `FW.on("words", t => …)` runs code with it; `FW.keywords()` lists the words written as `*word*` in project.json. The lint refuses a cue
-  on words the scene does not say, so cues never silently miss.
+  `FW.on("words", t => …)` runs code with it; `FW.keywords()` lists the words written as `*word*` in project.json. The lint flags a cue
+  on words the scene does not say; at render time it lands on the closest spoken word.
 - Shots on cue: `FW.focus(target, at, {zoom, fill: 0.55, dur: 0.8, hold, ease})` flies the camera to an element, several elements, or `{x, y, w, h}`
   ("only two survived" → `FW.focus([a, b], "two")`); `FW.wide(at, dur)` back to the full frame; `FW.push(at, dur, 1.1)` a slow push on top of
   everything; `FW.shake(at, dur, amount)` an impact. Keep titles that must not move outside `#stage`.
@@ -201,8 +269,8 @@ survived" → the others fade and the camera flies to the two; "you say *no*" �
 6. Transitions by name: `flash` (white flash, the short-form cut), `dip` (to black), `whip`, `push`, `zoom`, `iris`, `pixel`, `blur`, `slice`,
    or any ffmpeg xfade name. Use `cut` and `flash` most; save the others for chapter changes.
 7. The lint warns when a scene says 14+ words with nothing timed to them.
-8. **A render refuses any scene that stands still for more than 5 s while the voice talks.** `video lint` (once the voices are
-   recorded) and every render open each scene and look: frozen stretches are errors; text cut off by the frame, too small for a
+8. **The check reports any scene that stands still for more than 5 s while the voice talks.** `video lint` (once the voices are
+   recorded) and every render open each scene and look: frozen stretches are reported as errors (the render still goes ahead); text cut off by the frame, too small for a
    phone, under the subtitles or on top of other text are warnings to fix. Plan the moves for the whole length of the narration,
    not only its first seconds: a 35 s scene needs 15-25 beats. Ambient particles, a slow camera drift, a gentle bob or a
    slow fade do not count as a beat; a beat is a clear change done within a few seconds, landed on a word.

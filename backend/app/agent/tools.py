@@ -1259,7 +1259,12 @@ async def video_tool(run, args):
     if action == "new":
         language = (args.get("language") or "en").strip()
         size = (args.get("size") or "16:9").strip()
-        video.engine().command_init(Namespace(project=str(folder), size=size, language=language))
+        mode = "pages" if str(args.get("mode") or "").strip().lower() == "pages" else "film"
+        video.engine().command_init(Namespace(project=str(folder), size=size, language=language, mode=mode))
+        if mode == "film":
+            return result("Created a film project in " + rel + ": project.json (the script: scenes, lines with *keywords*, and for directed scenes set, cast, title, counter, list, music), "
+                          "film.js (scenes you write with the engine; \"opening\" is an example to replace), cast/hero.js (a character design) and worlds/. "
+                          "Write the whole script first, then decide per scene: written in film.js for full control, or directed from project.json. Then run video voice, then board to look.")
         return result("Created " + rel + "/project.json, " + rel + "/scenes/01-opening.html (a starting example: replace it) and " + rel + "/assets/. "
                       "Now write the script into project.json (scenes with lines and who speaks), write one HTML file per scene, then run video voice.")
     if action.startswith("draw_"):

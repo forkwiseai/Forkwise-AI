@@ -257,9 +257,10 @@ BUILTIN = [
         "path": string("Where to save it, for example images/airplane.jpg. Optional."),
         "size": string("square (default), landscape (16:9) or portrait (9:16)."),
     }, ["prompt"]),
-    fn("video", "Make professional animated videos (stories with characters, ads, explainers, YouTube 2-20 min, reels) with Forkwise Motion. "
-        "You write the animation yourself: every scene is an HTML page animated with code (FW helpers, CSS, SVG, canvas, three.js, lottie), rigged characters that walk, talk with lip-sync, blink and act, "
-        "camera moves, transitions, natural voices per character, sound effects, music and subtitles. Nothing is a fixed template. Load the video-making skill first (use_skill video-making). "
+    fn("video", "Make professional animated videos (stories with characters, ads, explainers, YouTube 2-20 min, reels) with Forkwise Motion, a real animation engine. "
+        "A video is a film project: project.json is the script (scenes, lines with *keywords*), film.js holds scenes you write with the engine (sets such as night-city, ocean, space, office; rigged characters that walk, run, talk with lip-sync, raise and hold props like a flag; your own character designs in cast/*.js and your own worlds in worlds/*.js; text styles and fonts; a camera that follows characters; particles and weather), "
+        "and any scene you do not write is staged by the director from its project.json entry (set, cast with actions, title, counter, list). Every scene can have a music mood (hopeful, epic, tense, calm, playful, sad, corporate, lofi, mystery, triumphant, action, dreamy): original music is composed for it. "
+        "Free HTML pages (mode pages, or a scene with a file) are still possible for anything the engine does not cover. Natural voices per character, transitions, sound effects and subtitles are built in. Load the video-making skill first (use_skill video-making). "
         "Actions: new (create the project folder), lint (check project.json and the scenes for the mistakes that ruin a render: dead air, scenes that do not animate, dialogue in the wrong language, home-made helpers instead of FW; a render runs it first and refuses to start if it fails), "
         "voice (make the voices and get exact line timings), storyboard (one frame of every scene, shown to the user), "
         "preview (frames of one scene at chosen times, for you to check), render (draft or final video; final also gives the source as a zip), "
@@ -273,6 +274,7 @@ BUILTIN = [
         "project": string("Project folder, for example video (default)."),
         "size": string("For new: 16:9 (YouTube), 9:16 (Reels, TikTok, Shorts), 1:1, 4:5 or 4k."),
         "language": string("For new: language code of the voices and text, for example fa or en."),
+        "mode": string("For new: film (default: project.json + film.js on the engine) or pages (one free HTML page per scene)."),
         "scene": integer("For preview: scene number (1 = first)."),
         "times": string("For preview: seconds inside the scene, comma separated, for example 0.5,2,3.5. Leave empty for 5 evenly spread frames."),
         "scenes": string("For render: only these scenes, for example 1-3,7 (still puts them together)."),
