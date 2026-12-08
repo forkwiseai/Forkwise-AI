@@ -422,6 +422,14 @@ CREATE TABLE IF NOT EXISTS blog_posts (
     updated_at REAL NOT NULL
 );
 CREATE INDEX IF NOT EXISTS blog_posts_status ON blog_posts(status, published_at);
+CREATE TABLE IF NOT EXISTS model_status (
+    model_key TEXT PRIMARY KEY,
+    code TEXT NOT NULL,
+    detail TEXT NOT NULL DEFAULT '',
+    since REAL NOT NULL,
+    until REAL NOT NULL,
+    checked REAL NOT NULL DEFAULT 0
+);
 """
 
 
@@ -730,6 +738,14 @@ MYSQL_TABLES = [
 """CREATE TABLE IF NOT EXISTS crypto_state (
     chain VARCHAR(32) PRIMARY KEY,
     height BIGINT NOT NULL
+)""",
+"""CREATE TABLE IF NOT EXISTS model_status (
+    model_key VARCHAR(191) PRIMARY KEY,
+    code VARCHAR(32) NOT NULL,
+    detail TEXT NOT NULL,
+    since DOUBLE NOT NULL,
+    until DOUBLE NOT NULL,
+    checked DOUBLE NOT NULL DEFAULT 0
 )""",
 """CREATE TABLE IF NOT EXISTS chat_shares (
     token VARCHAR(64) PRIMARY KEY,

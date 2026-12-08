@@ -21,6 +21,26 @@ async def purge_loop():
         await asyncio.sleep(3600)
 
 
+async def model_check_loop():
+    """Knows from the start which models can answer (one word each), then re-checks the unavailable ones,
+    so a top-up or a fixed key shows in the model list within minutes."""
+    from app.agent import availability
+    await asyncio.sleep(15)
+    if config.MODELS and config.flag("MODEL_CHECK_ON_START", True):
+        try:
+            results = await availability.probe_all()
+            down = [item["key"] + " (" + item["code"] + ")" for item in results if not item["ok"]]
+            print("MODEL CHECK", len(results) - len(down), "of", len(results), "answer", ("; not: " + ", ".join(down)) if down else "", flush=True)
+        except Exception as problem:
+            print("MODEL CHECK FAILED", problem, flush=True)
+    while True:
+        await asyncio.sleep(600)
+        try:
+            await availability.recheck_stale()
+        except Exception as problem:
+            print("MODEL RECHECK FAILED", problem, flush=True)
+
+
 async def on_start():
     db.connect()
     loop = asyncio.get_running_loop()
@@ -31,6 +51,7 @@ async def on_start():
     loop.create_task(purge_loop())
     loop.create_task(crypto_pay.loop())
     loop.create_task(treasury.loop())
+    loop.create_task(model_check_loop())
     db.execute("UPDATE runs SET status = 'stopped' WHERE status = 'running'")
 
 

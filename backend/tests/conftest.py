@@ -6,4 +6,5 @@ import tempfile
 from pathlib import Path
 
 os.environ["DATA_DIR"] = tempfile.mkdtemp(prefix="forkwise-test-")
+os.environ.setdefault("MODEL_CHECK_ON_START", "0")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))

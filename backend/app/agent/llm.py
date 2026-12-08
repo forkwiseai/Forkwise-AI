@@ -5,6 +5,8 @@ import time
 import httpx
 from app import config
 
+from app.agent import availability
+
 RETRY_STATUS = [408, 409, 425, 429, 500, 502, 503, 504, 520, 522, 524, 529]
 
 
@@ -534,6 +536,18 @@ async def stream_single(model, messages, tools, on_delta, max_tokens, temperatur
             last_problem = str(problem)
             if streamed["any"]:
                 raise
+            reason = availability.classify(last_problem)
+            if reason == "no_credit":
+                room = availability.affordable(last_problem)
+                if room >= 1200 and body["max_tokens"] > room and not state.get("afforded"):
+                    # The credit left still pays for a shorter answer: ask for one that fits.
+                    state["afforded"] = True
+                    body["max_tokens"] = int(room * 0.9)
+                    print("MODEL CREDIT low, answering shorter", model["key"], body["max_tokens"], flush=True)
+                    continue
+            if reason in availability.STICKY:
+                # No credit, a refused key or a dropped model: retrying or trimming the chat cannot help.
+                raise
             if last_problem.startswith("HTTP 400"):
                 if not told["on"]:
                     told["on"] = True
@@ -692,7 +706,7 @@ def wait_seconds(text):
 
 def cooling(model):
     until = COOLDOWNS.get(model["key"], 0)
-    return until > time.time()
+    return until > time.time() or availability.unavailable(model["key"])
 
 
 # Health of each model as an agent: a moving average of "bad turns" (empty answers, tool calls written as text).
@@ -747,8 +761,15 @@ async def stream_chat(model, messages, tools=None, on_delta=None, max_tokens=160
     need = estimate_tokens(messages) + tools_size(tools)
     if not config.FAILOVER:
         room = real_context(model) - need - 500
-        return await stream_single(model, messages, tools, on_delta, fit_output(max_tokens, room), temperature, stop_flag, 5, effort)
+        try:
+            answer = await stream_single(model, messages, tools, on_delta, fit_output(max_tokens, room), temperature, stop_flag, 5, effort)
+        except ModelError as problem:
+            availability.mark(model["key"], availability.classify(str(problem)), str(problem))
+            raise
+        availability.clear(model["key"])
+        return answer
     options = candidates_for(model)
+    held = availability.state(model["key"])
     last = None
     shown = {"any": False}
 
@@ -767,9 +788,11 @@ async def stream_chat(model, messages, tools=None, on_delta=None, max_tokens=160
             continue
         if item["key"] != model["key"] and on_delta:
             # Tell the person now, not after the whole answer, so a long wait has a reason.
-            await on_delta("switch", {"label": item.get("label") or item["key"]})
+            held = availability.state(model["key"]) or held
+            await on_delta("switch", {"label": item.get("label") or item["key"], "from": model.get("label") or model["key"], "reason": availability.note_for(model, held) if held else ""})
         try:
             answer = await stream_single(item, messages, tools, watched, fit_output(max_tokens, room), temperature, stop_flag, 5 if last_one else 2, effort, None if last_one else BACKUP_WAIT)
+            availability.clear(item["key"])
             answer["model_key"] = item["key"]
             if item["key"] != model["key"]:
                 answer["switched_to"] = item["label"]
@@ -778,7 +801,14 @@ async def stream_chat(model, messages, tools=None, on_delta=None, max_tokens=160
             last = problem
             text = str(problem)
             moving_on = False
-            if is_overflow(text):
+            reason = availability.classify(text)
+            if reason and not is_overflow(text):
+                availability.mark(item["key"], reason, text)
+            if reason in availability.STICKY and not last_one:
+                COOLDOWNS[item["key"]] = time.time() + availability.HOLD[reason]
+                print("MODEL FAILOVER unavailable", item["key"], reason, text[:160], flush=True)
+                moving_on = True
+            elif is_overflow(text):
                 learn_limit(item, text)
                 moving_on = not last_one
             elif (text.startswith("Connection problem") or text.startswith("Provider error")) and not last_one:

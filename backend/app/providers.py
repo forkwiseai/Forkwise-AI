@@ -109,7 +109,10 @@ def public_models(user_id):
         keys = {model["key"] for model in config.MODELS if plans.allows(user, model)}
         result = [item for item in result if item["key"] in keys]
     for model in user_models(user_id):
-        result.append({"key": model["key"], "label": model["label"], "vision": model["vision"], "context": model["context"], "vendor": "own", "vendor_label": "Your API: " + model["provider_name"], "own": True})
+        item = {"key": model["key"], "label": model["label"], "vision": model["vision"], "context": model["context"], "vendor": "own", "vendor_label": "Your API: " + model["provider_name"], "own": True}
+        from app.agent import availability
+        item.update(availability.public(model["key"]))
+        result.append(item)
     return result
 
 

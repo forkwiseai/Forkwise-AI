@@ -35,6 +35,26 @@ Most AI coding tools write code and hand it back to you. Forkwise **finishes the
 - 💻 **It works where you work.** In the browser, in a Cursor-style desktop app on your own folders, from your phone, or from your own code through the API.
 - 🔓 **It is yours.** The agent and the web app are open source under AGPL-3.0, the same core that runs [forkwiseai.com](https://forkwiseai.com). Read it, host it, change it.
 
+### The problem it solves
+
+AI tools are good at writing code. Getting from an idea to **something that works, is checked, and is live** is still on you: running it, testing it, fixing it, deploying it, and doing it again tomorrow. And most agents only do that well with the most expensive model.
+
+Forkwise is built for that whole road, for developers and for people who are not:
+
+| | Built for | Where it works | Models | What you have at the end |
+| --- | --- | --- | --- | --- |
+| Claude Code | Developers, terminal and IDE | Your machine or Anthropic's cloud | Claude | Code changes and pull requests |
+| Cursor | Developers writing code with AI help | A code editor on your machine | Many | Edits in your editor |
+| Cloud coding agents | Engineering teams handing off tickets | The vendor's cloud | The vendor's | Pull requests |
+| OpenCode | Developers, terminal | Your machine | Any | Code changes |
+| **Forkwise** | **Anyone with a project** | **Browser, desktop, phone, Chrome, API, with a Linux machine per chat** | **Any, with failover, and cheap models do real work** | **A running result with a proof card: the app, site, video, game or automation, tested and live** |
+
+What only Forkwise puts together:
+
+- **Proof, not promises.** Every task ends with a proof card: what was run, what was tested, which pages were opened, screenshots. "Done" has to be shown.
+- **It finishes with cheap models.** An advisor for the hard moments, failover when a model is out of credit (shown in the model list, in plain words), a guard that throws away garbled output and asks again, and loop detection that stops a stuck agent.
+- **More than code, in one place.** A design canvas with artboards and pinned comments, a video engine with characters, worlds and composed music, real games (Phaser, three.js, Godot, Unity), a database viewer, deep web research, and automations that keep improving a project every few hours, push to a branch and deploy to your own server.
+
 <br>
 
 ## ✨ Features

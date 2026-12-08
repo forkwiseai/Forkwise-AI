@@ -30,6 +30,24 @@ PLACES = [
 ]
 BY_KEY = {key: (label, path, text) for key, label, path, text in PLACES}
 
+# What the agent itself can do, with the place the user goes for each. The agent answers "can you ...?" from this,
+# never from guesses, and links the user to the page.
+ABILITIES = [
+    ("Deep web research", "", "The research tool runs up to 10 searches at once, reads the best pages (two per site at most) and answers with sources and dates. Use it for anything current, comparisons and prices."),
+    ("Build and run software", "/app/code", "A Linux sandbox with Node, Python, Go, databases and a browser. Apps run in the Preview panel; every task ends with a proof card (tests run, pages checked, screenshots)."),
+    ("Design canvas", "/app/design", "Every screen of a design chat appears as artboards at desktop, tablet and phone size. The user pins a comment on an element and it arrives as a [Canvas comment] message; Directions makes alternatives next to the original."),
+    ("Video", "/app", "The video tool makes films on the Forkwise Motion engine (sets, cast with actions, props, text styles, camera, particles, composed music) or fully custom scenes in HTML, SVG and canvas, rendered to MP4 with voice and captions."),
+    ("Games", "/app/code", "scaffold has game-2d (Phaser), game-3d (three.js), game-godot (Godot 4, exported to the web) and game-unity (a Unity project the user opens in Unity). Web games run and are tested in the Preview."),
+    ("Database viewer", "", "The Database tab of the workspace panel shows the project's SQLite files: tables, columns, keys, links between tables and the rows, with search."),
+    ("GitHub", "/app/settings/connections", "With GitHub connected: clone, branch, commit, push and open pull requests on the user's repositories. Pushing asks first, except an automation allowed to work on its own branch."),
+    ("Deploy to a server", "/app/settings/secrets", "The server tool connects over SSH using Secrets the user saved (for example SERVER_HOST, SERVER_USER and SERVER_PASSWORD or SERVER_KEY), uploads the project, runs commands and checks the site. The agent never sees the values and asks before changing a server, unless an automation has the server grant."),
+    ("Automations", "/app/automations", "The schedule tool runs a task every few hours, daily or weekly, can continue the same chat and project (\"improve this project every 3 hours until morning\") and can be allowed to push to a branch or deploy."),
+    ("The user's Chrome", "/app/settings/browser", "With the Forkwise extension the agent can use the user's own Chrome and its sign-ins, site by site, after the user allows each site."),
+    ("The user's computer", "/app/settings/computer", "With the Forkwise desktop app the agent works in folders on the user's machine."),
+    ("Rich answers", "", "Answers can carry buttons, callouts, stats, steps, charts and cards (fenced blocks), next to normal tables."),
+    ("Models", "/app/settings/models", "Many models with automatic failover: a model with no credit or a refused key is shown as not available and another model answers. Users can add their own API keys."),
+]
+
 ALIASES = {
     "providers": "providers", "huggingface": "plugins", "modal": "video", "browser": "browser", "computer": "computer", "google": "connections", "github": "connections", "git": "connections", "google": "connections", "gmail": "connections", "calendar": "connections", "drive": "connections",
     "modal": "video", "video": "video", "render": "video", "rendering": "video",
@@ -40,6 +58,32 @@ ALIASES = {
     "2fa": "security", "password": "security", "security": "security",
     "schedule": "automations", "schedules": "automations", "automation": "automations",
 }
+ABILITY_WORDS = {"abilities", "ability", "capabilities", "features", "can", "skills", "what can you do", "help", "tools", "compare", "why", "difference", "versus", "vs"}
+
+
+def abilities_text():
+    lines = [
+        "What Forkwise is for: getting from an idea to something that works, is checked and is live, for developers and for people who are not, with any model including cheap ones. "
+        "Compared with Claude Code, Cursor, OpenCode and cloud coding agents (code changes for developers), Forkwise ends every task with proof (tests, checks, screenshots), finishes with cheap models (advisor, failover, garble guard, loop stops) "
+        "and goes beyond code in one place (design canvas, video engine, games, database viewer, research, automations that push and deploy).",
+        "What Forkwise can do (tell the user the page to open when there is one):",
+    ]
+    for label, path, text in ABILITIES:
+        lines.append("- " + label + (" (" + path + ")" if path else "") + ": " + text)
+    return lines
+
+
+def model_lines():
+    from app import config
+    from app.agent import availability
+    down = []
+    for model in config.MODELS:
+        info = availability.public(model["key"])
+        if not info.get("available", True):
+            down.append(model.get("label", model["key"]) + " (" + info["unavailable_label"].lower() + ")")
+    if not down:
+        return ["All server models can answer right now."]
+    return ["Models that cannot answer right now, so do not suggest them: " + ", ".join(down) + "."]
 
 
 def provider_connected(user_id, provider):
@@ -80,6 +124,8 @@ def pick_keys(what):
     what = (what or "").strip().lower()
     if what in ("", "all", "map", "everything", "status"):
         return None
+    if what in ABILITY_WORDS or any(word in ABILITY_WORDS for word in what.replace(",", " ").split()):
+        return ["abilities"]
     found = []
     for word in [what] + what.replace(",", " ").split():
         key = ALIASES.get(word, word)
@@ -99,14 +145,18 @@ def answer(user_id, what=""):
         for key, label, path, text in PLACES:
             lines.append("- " + label + " (" + path + "): " + text)
         lines.append("There is no Studio page any more. Video, images, sites and documents are made in normal chats.")
+        lines.extend(abilities_text())
+        lines.extend(model_lines())
         lines.append("Live status of what can be connected:")
         for item in state:
             lines.append("- " + item["label"] + ": " + ("connected" if item["connected"] else "not connected"))
             if not item["connected"]:
                 links.append({"label": item["label"], "path": item["path"], "connected": False, "note": item["note"]})
         return "\n".join(lines), links
+    if keys == ["abilities"]:
+        return "\n".join(abilities_text() + model_lines()), [{"label": label, "path": path, "connected": True, "note": text} for label, path, text in ABILITIES if path and path != "/app"][:6]
     if not keys:
-        return "Unknown topic " + repr(what) + ". Call forkwise_app with what=all to see every place and the live status.", []
+        return "Unknown topic " + repr(what) + ". Call forkwise_app with what=all to see every place and the live status, or what=abilities for what Forkwise can do.", []
     low = (what or "").lower()
     for key in keys:
         label, path, text = BY_KEY[key]

@@ -50,6 +50,16 @@ export function StoreProvider({ children }) {
     setReady(true)
   }, [])
 
+  // Only the model list (availability changes during a session); never touches the signed-in state.
+  const refreshModels = useCallback(async () => {
+    try {
+      const data = await api.get("/api/auth/me")
+      if (data && Array.isArray(data.models)) setModels(data.models)
+    } catch (problem) {
+      return
+    }
+  }, [])
+
   const loadChats = useCallback(async () => {
     try {
       const data = await api.get("/api/chats")
@@ -121,7 +131,7 @@ export function StoreProvider({ children }) {
   }
 
   const value = {
-    user, setUser, signIn, signOut, hint, meChecked, models, usage, dailyLimit, limits, emailReady, ready, loadMe,
+    user, setUser, signIn, signOut, hint, meChecked, models, usage, dailyLimit, limits, emailReady, ready, loadMe, refreshModels,
     chats, chatsReady, loadChats, patchChat, addChat, removeChat,
     projects, loadProjects, setProjects,
     theme, setTheme: setThemeState,

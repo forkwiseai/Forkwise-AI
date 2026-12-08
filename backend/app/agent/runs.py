@@ -760,7 +760,17 @@ def context_limit(run):
     return 128000
 
 
-def friendly_error(text):
+def friendly_error(text, model=None):
+    from app.agent import availability
+    reason = availability.classify(text)
+    if reason in availability.STICKY or reason == "daily_limit":
+        name = (model or {}).get("label") or "The model you picked"
+        sentence = availability.describe(reason)[1]
+        if model and model.get("own"):
+            return name + " is not available: " + sentence + ". It runs on your own API key, so fix it with your provider or pick another model next to the send button."
+        if reason == "no_credit":
+            return name + " is not available: " + sentence + ". Pick another model next to the send button; the administrator needs to add credit."
+        return name + " is not available: " + sentence + ". Pick another model next to the send button."
     status = llm.status_of(text)
     if status == 429:
         return "The AI model has reached its free limit for now. Pick another model next to the send button, or try again later. (" + text[:160] + ")"
@@ -893,7 +903,11 @@ async def handle_delta(run, step, kind, data):
     elif kind == "switch":
         if getattr(run, "told_switch", "") != data["label"]:
             run.told_switch = data["label"]
-            run.emit("notice", {"text": "The first model is not answering, so " + data["label"] + " is answering instead."})
+            if data.get("reason"):
+                text = data["reason"] + " " + data["label"] + " is answering instead."
+            else:
+                text = (data.get("from") or "The first model") + " is not answering, so " + data["label"] + " is answering instead."
+            run.emit("notice", {"text": text, "kind": "switch", "model": data["label"]})
     elif kind == "text":
         stream_text(run, step, data)
     elif kind == "reasoning":
@@ -1575,7 +1589,7 @@ async def run_main(run, first_text):
     except llm.ModelError as problem:
         status = "error"
         error_text = str(problem)
-        run.emit("error", {"text": friendly_error(error_text)})
+        run.emit("error", {"text": friendly_error(error_text, getattr(run, "model", None))})
         set_fallback_title(run, first_text)
     except Exception as problem:
         status = "error"

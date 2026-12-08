@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useNavigate } from "react-router-dom"
 import { canRecord, recordOnce, transcribe, voiceInfo, voiceLanguage } from "../../lib/voice"
-import { ArrowUp, AtSign, AudioLines, Blocks, Brain, Check, ChevronDown, ChevronLeft, ChevronRight, FileCode2, FileText, Github, Hand, Image as ImageIcon, ListChecks, Loader2, Mail, Mic, Monitor, Paperclip, Plug, Plus, Search, Settings2, Sparkles, Square, X, Zap } from "lucide-react"
+import { AlertTriangle, ArrowUp, AtSign, AudioLines, Blocks, Brain, Check, ChevronDown, ChevronLeft, ChevronRight, FileCode2, FileText, Github, Hand, Image as ImageIcon, ListChecks, Loader2, Mail, Mic, Monitor, Paperclip, Plug, Plus, Search, Settings2, Sparkles, Square, X, Zap } from "lucide-react"
 import { api, upload, rawUrl } from "../../lib/api"
 import { groupModels, readRecent, rememberModel, vendorInfo, vendorOf } from "../../lib/vendors"
 import { MenuItem, MenuLabel, MenuSep, Popover, cx } from "../../dash/kit"
@@ -252,10 +252,19 @@ function ModelPanel({ models, current, onPick, effort, chooseEffort }) {
   const groups = groupModels(models)
   const needle = query.trim().toLowerCase()
   const match = (item) => !needle || (item.label + " " + item.key + " " + vendorInfo(vendorOf(item)).label).toLowerCase().includes(needle)
-  const shown = groups.map((group) => ({ vendor: group.vendor, items: group.items.filter(match) })).filter((group) => group.items.length > 0)
+  // Models that cannot answer right now stay pickable but sit after the others, dimmed, with the reason.
+  const ready = (item) => item.available !== false
+  const shown = groups.map((group) => ({ vendor: group.vendor, items: group.items.filter(match).sort((a, b) => Number(!ready(a)) - Number(!ready(b))) })).filter((group) => group.items.length > 0)
+  const down = models.filter((item) => !ready(item)).length
   return (
     <>
       <div className="fw-pop-search"><Search size={13} /><input autoFocus placeholder="Search models" value={query} onChange={(e) => setQuery(e.target.value)} /></div>
+      {current && !ready(current) && (
+        <div className="fw-model-down-note" role="status">
+          <AlertTriangle size={13} />
+          <span><strong>{current.label}</strong> is not available. {current.unavailable_text} Forkwise answers with another model until it is back.</span>
+        </div>
+      )}
       <div className="fw-pop-scroll" style={{ maxHeight: 280 }}>
         {shown.map((group) => (
           <div key={group.vendor.key}>
@@ -263,10 +272,12 @@ function ModelPanel({ models, current, onPick, effort, chooseEffort }) {
             {group.items.map((item) => {
               const on = current && item.key === current.key
               return (
-                <button key={item.key} type="button" role="menuitemradio" aria-checked={on} className={cx("fw-crow", on && "is-on")} onClick={() => onPick(item.key)}>
+                <button key={item.key} type="button" role="menuitemradio" aria-checked={on} className={cx("fw-crow", on && "is-on", !ready(item) && "is-down")} onClick={() => onPick(item.key)} title={ready(item) ? undefined : item.label + " is not available: " + item.unavailable_text}>
                   <span className="fw-crow-label">{item.label}</span>
-                  {item.vision && <ImageIcon size={12} className="fw-crow-meta" aria-label="Reads images" />}
-                  <span className="fw-crow-kbd">{modelMeta(item).split(" · ")[0]}</span>
+                  {item.vision && ready(item) && <ImageIcon size={12} className="fw-crow-meta" aria-label="Reads images" />}
+                  {ready(item)
+                    ? <span className="fw-crow-kbd">{modelMeta(item).split(" · ")[0]}</span>
+                    : <span className={cx("fw-crow-down", (item.unavailable === "rate_limited" || item.unavailable === "down") && "is-soft")}>{item.unavailable_label}</span>}
                   <span className="fw-crow-check">{on && <Check size={13} />}</span>
                 </button>
               )
@@ -275,6 +286,7 @@ function ModelPanel({ models, current, onPick, effort, chooseEffort }) {
         ))}
         {shown.length === 0 && <div className="fw-pop-empty">No model matches</div>}
       </div>
+      {down > 0 && <div className="fw-model-down-foot">{down} model{down === 1 ? " is" : "s are"} not available right now. Hover one to see why.</div>}
       <div className="fw-crow-effort">
         <span><Brain size={13} />Thinking</span>
         <div className="fw-effort">
@@ -692,6 +704,15 @@ export default function Composer({ onSend, onStop, running, mode, onMode, model,
       />
       </div>
       {error && <div className="fw-composer-error" role="alert">{error}</div>}
+      {!error && currentModel && currentModel.available === false && (
+        <div className="fw-model-warn" role="status">
+          <AlertTriangle size={13} />
+          {models.some((item) => item.available !== false)
+            ? <span><strong>{currentModel.label}</strong> is not available right now: {String(currentModel.unavailable_text || "").replace(/\.$/, "").toLowerCase()}. Forkwise will answer with another model.</span>
+            : <span>No model can answer right now. <strong>{currentModel.label}</strong>: {String(currentModel.unavailable_text || "").replace(/\.$/, "").toLowerCase()}. {currentModel.own ? "Check your provider account." : "The administrator needs to add credit or check the keys."}</span>}
+          <button type="button" onClick={() => setModelOpen(true)}>Choose a model</button>
+        </div>
+      )}
       <div className="fw-composer-bar">
         <button ref={plusRef} type="button" className={cx("fw-cbtn", "fw-cbtn-plus", plusOpen && "is-on")} title="Modes, files, skills and connectors" aria-label="Add" aria-haspopup="menu" aria-expanded={plusOpen} onClick={() => setPlusOpen(!plusOpen)}>
           <Plus size={16} />
@@ -709,6 +730,7 @@ export default function Composer({ onSend, onStop, running, mode, onMode, model,
         {models.length > 0 && (
           <>
             <button ref={modelRef} type="button" className={cx("fw-model", modelOpen && "is-on")} aria-haspopup="menu" aria-expanded={modelOpen} onClick={() => setModelOpen(!modelOpen)}>
+              {currentModel && currentModel.available === false && <span className="fw-model-dot" title={currentModel.label + " is not available: " + currentModel.unavailable_text} />}
               <span>{currentModel ? currentModel.label : "Model"}</span>
               {effort && <span className="fw-model-effort">{effort}</span>}
               <ChevronDown size={12} className="fw-mode-caret" />

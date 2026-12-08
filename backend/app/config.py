@@ -199,7 +199,13 @@ def public_models():
     result = []
     for model in MODELS:
         vendor, vendor_label = vendor_of(model["id"])
-        result.append({"key": model["key"], "label": model["label"], "vision": model["vision"], "context": model["context"], "vendor": vendor, "vendor_label": vendor_label})
+        item = {"key": model["key"], "label": model["label"], "vision": model["vision"], "context": model["context"], "vendor": vendor, "vendor_label": vendor_label}
+        try:
+            from app.agent import availability
+            item.update(availability.public(model["key"]))
+        except Exception:
+            item["available"] = True
+        result.append(item)
     return result
 
 

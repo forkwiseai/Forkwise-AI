@@ -523,6 +523,46 @@ function ChecksCard() {
   )
 }
 
+// Which server models can answer, and why the others cannot. "Check now" sends one word to each.
+function ModelsCard({ stats, setStats }) {
+  const [checking, setChecking] = useState(false)
+  const [checked, setChecked] = useState(null)
+  async function check() {
+    setChecking(true)
+    try {
+      const data = await api.post("/api/admin/models/check", {})
+      setChecked(Object.fromEntries(data.models.map((item) => [item.key, item])))
+      const fresh = await api.get("/api/admin/stats")
+      setStats(fresh)
+    } catch (problem) {
+      setChecked({})
+    }
+    setChecking(false)
+  }
+  const list = stats ? stats.models : []
+  const down = list.filter((model) => model.available === false).length
+  return (
+    <Card title="Models" action={<Button size="sm" variant="ghost" loading={checking} onClick={check}>Check now</Button>}>
+      <div className="fw-card-body">
+        {!stats && <Skeleton lines={3} />}
+        {stats && down > 0 && <div className="fw-muted fw-small-text" style={{ marginBottom: 8 }}>{down} of {list.length} cannot answer right now. Users see the reason next to the model and get another one.</div>}
+        {list.map((model) => {
+          const probe = checked && checked[model.key]
+          const ok = model.available !== false
+          return (
+            <div key={model.key} className="fw-svc" title={!ok ? model.unavailable_text : probe && !probe.ok ? probe.detail : ""}>
+              <span className={cx("fw-svc-dot", ok ? "is-ok" : "is-bad")} />
+              <span className="fw-mono">{model.label}</span>
+              <span className="fw-grow" />
+              {ok ? <span className="fw-muted fw-small-text">{Math.round(model.context / 1000)}k context</span> : <Badge tone="amber">{model.unavailable_label}</Badge>}
+            </div>
+          )
+        })}
+      </div>
+    </Card>
+  )
+}
+
 function SystemTab() {
   const [stats, setStats] = useState(null)
   const [status, setStatus] = useState(null)
@@ -543,12 +583,7 @@ function SystemTab() {
           ))}
         </div>
       </Card>
-      <Card title="Models">
-        <div className="fw-card-body">
-          {!stats && <Skeleton lines={3} />}
-          {stats && stats.models.map((model) => <div key={model.key} className="fw-svc"><Server size={14} className="fw-muted" /><span className="fw-mono">{model.label}</span><span className="fw-grow" /><span className="fw-muted fw-small-text">{Math.round(model.context / 1000)}k context</span></div>)}
-        </div>
-      </Card>
+      <ModelsCard stats={stats} setStats={setStats} />
     </div>
     </div>
   )

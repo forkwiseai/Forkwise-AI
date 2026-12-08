@@ -46,7 +46,7 @@ export default function Chat() {
   const { chatId } = useParams()
   const location = useLocation()
   const navigate = useNavigate()
-  const { models, patchChat, theme, toast, loadChats } = useStore()
+  const { models, patchChat, theme, toast, loadChats, refreshModels } = useStore()
   const confirm = useConfirm()
   const [panel, setPanel] = useState(false)
   const [tab, setTab] = useState("activity")
@@ -101,6 +101,8 @@ export default function Chat() {
         patchChat(chatId, { running: false, updated_at: Date.now() / 1000 })
         setRefreshKey((value) => value + 1)
       }
+      // A model that stopped answering shows as unavailable in the picker right away.
+      if ((event.type === "notice" && event.kind === "switch") || event.type === "error") refreshModels()
       if (event.type === "capability") toast("Forkwise learned a new " + event.kind + ": " + event.name, "ok")
       if (event.type === "memory") toast("Saved to memory", "ok")
     },

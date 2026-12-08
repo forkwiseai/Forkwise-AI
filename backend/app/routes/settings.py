@@ -154,6 +154,13 @@ def admin_stats(request: Request):
     return {"users": users, "usage": totals, "chats": chats, "sandbox": config.SANDBOX, "sandbox_ready": sandbox.docker_ready(), "models": config.public_models()}
 
 
+async def admin_check_models(request: Request):
+    """Sends a one-word request to every server model and returns which can answer, and why the others cannot."""
+    from app.agent import availability
+    admin_user(request)
+    return {"models": await availability.probe_all()}
+
+
 def health():
     return {"ok": True, "models": len(config.MODELS), "sandbox": config.SANDBOX}
 
@@ -175,3 +182,4 @@ def register_routes(app):
     app.add_api_route("/api/mcp/{server_id}", delete_mcp, methods=["DELETE"])
     app.add_api_route("/api/usage", usage, methods=["GET"])
     app.add_api_route("/api/admin/stats", admin_stats, methods=["GET"])
+    app.add_api_route("/api/admin/models/check", admin_check_models, methods=["POST"])
