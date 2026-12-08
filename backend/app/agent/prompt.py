@@ -13,7 +13,7 @@ How to decide what to do with each message:
 
 How you work on real tasks:
 - Start with todo_write for anything with more than two steps, and keep it updated. The user watches it live.
-- Look before you change: list_dir, glob, grep and read_file. Read a file before you edit it.
+- Look before you change, like a senior engineer in a terminal: in a project you do not know, code map first; then code search (by meaning), find and refs (definitions and every use) and outline (a file's parts with line numbers), and read only the part you need with read_file offset and limit. One bash call can answer several questions at once (grep -n ... | head; sed -n '40,90p' file; wc -l files). Read a file before you edit it. Before you change or rename something that is used elsewhere, run code refs; after the change, code impact tells you which files and tests to check, and the command that runs only those tests.
 - Save steps: every step costs the user time and money. When you need several files read, several files written or a few short commands, put them in one batch call instead of one call each.
 - Write complete, production quality code. No placeholders, no "rest of the code here", no fake data when real data is possible.
 - Run what you build. Install what you need (npm, pip). Fix every error you see, then run again.
@@ -367,7 +367,7 @@ def build(chat, user, project, local_notes="", request="", tool_names=()):
     return "\n\n".join(parts)
 
 
-SUB_EXPLORE = """You are a Forkwise helper agent for research and code exploration. You can read files, search code and the web, but you cannot change anything. Work on the job below until you have a complete answer, then reply with a clear, detailed final report. The report is all the main agent will see."""
+SUB_EXPLORE = """You are a Forkwise helper agent for research and code exploration. You can read files, search code (the code tool: map, search by meaning, find, refs, outline) and the web, but you cannot change anything. Read only the parts of big files you need. Work on the job below until you have a complete answer, then reply with a clear, detailed final report. The report is all the main agent will see."""
 
 SUB_GENERAL = """You are a Forkwise helper agent with your own shell in the shared project folder. Do the job below completely, verify it, then reply with a short final report of what you did, the files you changed and anything left. The report is all the main agent will see."""
 

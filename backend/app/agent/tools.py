@@ -140,7 +140,20 @@ async def read_file(run, args):
     text = raw.decode("utf-8", "replace")
     run.read_files[rel] = True
     lines = text.count("\n") + 1
-    return result(short(numbered(text, args.get("offset"), args.get("limit"))), meta={"lines": lines})
+    body = short(numbered(text, args.get("offset"), args.get("limit")))
+    if lines > OUTLINE_AFTER and not args.get("offset") and not args.get("limit"):
+        try:
+            from app.agent import codeintel
+            symbols = codeintel.symbols_of(rel, text)
+        except Exception:
+            symbols = []
+        if len(symbols) >= 3:
+            listed = ", ".join(s["name"] + ":" + str(s["line"]) for s in symbols if not s.get("parent"))[:1500]
+            body = body + "\n\n[" + rel + " has " + str(lines) + " lines. Its parts: " + listed + ". Next time read only the part you need with offset and limit, or use code outline.]"
+    return result(body, meta={"lines": lines})
+
+
+OUTLINE_AFTER = 400
 
 
 
@@ -256,20 +269,27 @@ async def write_file(run, args):
         return result(refused, ok=False)
     content = args.get("content")
     if content is None:
-        return result("content is missing.", ok=False)
+        return result("write_file needs content: the whole text of " + rel + ". Nothing was written. Send it again as write_file(path, content). For a very long file, send the first part with more: true, then the next parts with append: true.", ok=False)
+    if not isinstance(content, str):
+        content = json.dumps(content, ensure_ascii=False, indent=2) if isinstance(content, (dict, list)) else str(content)
     old = ""
     existed = target.exists()
     if existed:
         old = target.read_text(encoding="utf-8", errors="replace")
+    appending = bool(args.get("append")) and existed
+    whole = old + content if appending else content
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(content, encoding="utf-8")
-    diff = make_diff(old, content, rel)
+    target.write_text(whole, encoding="utf-8")
+    diff = make_diff(old, whole, rel)
     added, removed = count_changes(diff)
-    word = "Created "
-    if existed:
-        word = "Replaced "
+    word = "Added to " if appending else "Replaced " if existed else "Created "
     run.changed = True
-    return result(word + rel + " (" + str(content.count("\n") + 1) + " lines).", meta={"path": rel, "diff": diff, "added": added, "removed": removed, "created": not existed})
+    more = bool(args.get("more"))
+    lines = whole.count("\n") + 1
+    text = word + rel + " (" + str(lines) + " lines" + (" so far" if more else "") + ")."
+    if more:
+        text = text + " Send the next part with write_file(path, content, append: true); the code check runs after the last part (without more)."
+    return result(text, meta={"path": rel, "diff": diff, "added": added, "removed": removed, "created": not existed and not appending, "partial": more})
 
 
 def nearest_hint(text, old):
@@ -1746,6 +1766,9 @@ async def execute(run, name, args, call_id):
             return await glob_files(run, args)
         if name == "grep":
             return await grep_files(run, args)
+        if name == "code":
+            from app.agent import codeintel
+            return await codeintel.run_tool(run, args)
         if name == "bash":
             return await bash(run, args, call_id)
         if name == "job_output":

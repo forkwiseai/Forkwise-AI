@@ -619,10 +619,25 @@ async def finish_cut_answer(model, body, on_delta, stop_flag, result):
             },
             "finish": more["finish"],
         }
-    if result["finish"] == "interrupted" and result["tool_calls"]:
-        # A tool call cut in half cannot be trusted; let the agent loop ask for it again.
-        result["tool_calls"] = [call for call in result["tool_calls"] if valid_json(call["function"].get("arguments") or "{}")]
+    if result["finish"] in ("interrupted", "length") and result["tool_calls"]:
+        # A tool call cut in half cannot be trusted: drop it, and say which one it was, so the agent writes it in
+        # parts instead of sending the same oversized call again.
+        kept = []
+        cut = []
+        for call in result["tool_calls"]:
+            text = call["function"].get("arguments") or "{}"
+            if valid_json(text):
+                kept.append(call)
+            else:
+                found = CUT_PATH.search(text)
+                cut.append({"name": call["function"].get("name") or "tool call", "path": found.group(1) if found else "", "chars": len(text)})
+        result["tool_calls"] = kept
+        if cut:
+            result["cut_calls"] = cut
     return result
+
+
+CUT_PATH = re.compile(r'"(?:path|file_path|filename|file)"\s*:\s*"([^"]{1,300})"')
 
 
 def valid_json(text):
@@ -751,7 +766,11 @@ def candidates_for(model):
     keep = health_of(model["key"]) <= DEMOTE_ABOVE or capability.verdict(model["key"]) == "capable"
     first = ready[:1] if ready and ready[0]["key"] == model["key"] and keep else []
     rest = ready[len(first):]
-    rest.sort(key=lambda item: health_of(item["key"]))
+    # A stable order for the backups: proven agents first, models failing as agents last, the server's own order
+    # inside each group. Sorting by the raw moving average reshuffled the backups after every turn, so one task
+    # hopped across many models (each with its own style) and waited for each new one to start.
+    rank = {"capable": 0, "unknown": 1, "weak": 2}
+    rest.sort(key=lambda item: (health_of(item["key"]) > DEMOTE_ABOVE, rank.get(capability.verdict(item["key"]), 1)))
     return first + rest + waiting
 
 

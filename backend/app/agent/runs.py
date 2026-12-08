@@ -346,6 +346,9 @@ def build_engine(run):
             async def code_check(run, event, next):
                 outcome = await next(event)
                 path = (outcome.get("meta") or {}).get("path") if outcome.get("ok") else ""
+                if path and (outcome.get("meta") or {}).get("partial"):
+                    # More parts of this file are coming: checking half a file only produces false errors.
+                    return outcome
                 if path:
                     run.step_edits.add(path)
                     churn_check(run, path)
@@ -940,7 +943,7 @@ def allow_key(name, args):
     return name
 
 
-BATCHABLE = {"read_file", "write_file", "edit_file", "multi_edit", "list_dir", "glob", "grep", "bash", "web_search", "web_fetch", "research", "check_project", "job_output"}
+BATCHABLE = {"read_file", "write_file", "edit_file", "multi_edit", "list_dir", "glob", "grep", "code", "bash", "web_search", "web_fetch", "research", "check_project", "job_output"}
 BATCH_MAX = 25
 BATCH_ITEM_TEXT = 6000
 
@@ -1091,12 +1094,37 @@ async def execute_call(run, call, quiet=False):
 # Calls that only read and touch no shared state. A run of two or more of them in one turn executes concurrently:
 # for k calls with i.i.d. durations the wait drops from k*mean to E[max]; for exponential durations that is
 # mean*H_k, a k/H_k speedup (1.92x at k=4). Results are still saved and shown in the order the model asked for.
-PARALLEL_SAFE = {"read_file", "list_dir", "glob", "grep", "web_search", "web_fetch", "research", "job_output"}
+PARALLEL_SAFE = {"read_file", "list_dir", "glob", "grep", "code", "web_search", "web_fetch", "research", "job_output"}
+
+
+def scope_of(args):
+    """The folders and files a writing helper owns, normalised (no ./, no trailing /)."""
+    paths = (args or {}).get("paths") or []
+    if isinstance(paths, str):
+        paths = [paths]
+    found = []
+    for item in paths:
+        text = str(item).strip().replace("\\", "/").lstrip("./").rstrip("/")
+        if text.startswith("workspace/"):
+            text = text[len("workspace/"):]
+        if text:
+            found.append(text)
+    return found
+
+
+def overlaps(left, right):
+    """Two scopes overlap when one path is the other or lies inside it."""
+    for a in left:
+        for b in right:
+            if a == b or a.startswith(b + "/") or b.startswith(a + "/"):
+                return True
+    return False
 
 
 def parallel_groups(run, calls):
     groups = []
     current = []
+    owned = []
     for call in calls:
         name = call["function"]["name"]
         args, _ = parse_args(call)
@@ -1104,12 +1132,19 @@ def parallel_groups(run, calls):
         if name == "task" and args is not None and run.mode != "plan":
             definition = agents.available(run).get(args.get("agent") or "explore")
             safe = definition is not None and agents.read_only(definition)
+            scope = scope_of(args)
+            if definition is not None and not safe and scope and not any(overlaps(scope, other) for other in owned):
+                # Writing helpers with separate files cannot step on each other: they run side by side, like
+                # parallel agents in their own worktrees, and each is held to its own paths.
+                safe = True
+                owned.append(scope)
         if safe and run.mode != "ask" and not integrations.always_ask(name, args):
             current.append(call)
             continue
         if len(current) > 1:
             groups.append(current)
         current = []
+        owned = []
     if len(current) > 1:
         groups.append(current)
     return groups
@@ -1140,6 +1175,45 @@ def bad_tool_position(text, specs):
     return -1
 
 
+async def project_map_note(run):
+    """In a project of 25 or more source files the agent starts with a map of it (the most used files and their
+    main functions), the way an engineer looks around before changing anything. Given again only when the project
+    changed since the last map."""
+    if run.local:
+        return
+    from app.agent import codeintel
+    try:
+        text = await asyncio.wait_for(asyncio.to_thread(codeintel.map_note, sandbox.host_root(run.wid)), timeout=25)
+    except Exception:
+        return
+    if text:
+        save_message(run.chat["id"], "note", text + "\nUse code (search, find, refs, outline, impact) to go deeper before you read whole files.", hidden=1)
+
+
+def steady_model(run):
+    """The model for this turn. While the chosen model cannot answer, the backup that took over keeps the task:
+    one model, one style, and no 45-second wait for a new backup at every turn. The chosen model comes back by
+    itself once its cool-down ends (it is tried again first, at most once per cool-down)."""
+    backup = getattr(run, "backup_model", None)
+    if backup and run.model and llm.cooling(run.model) and not llm.cooling(backup):
+        return backup
+    run.backup_model = None
+    return run.model
+
+
+def remember_backup(run, answer):
+    used = (answer or {}).get("model_key") or ""
+    if not used or not run.model or run.model.get("own"):
+        return
+    if used == run.model["key"]:
+        run.backup_model = None
+        return
+    found = next((item for item in config.MODELS if item["key"] == used), None)
+    if found is not None and (getattr(run, "backup_model", None) or {}).get("key") != used:
+        # Keep the plan limits of the chosen model (a free plan keeps falling back to free models only).
+        run.backup_model = dict(found, plan_scope=run.model.get("plan_scope"))
+
+
 async def model_turn(run, step):
     messages = build_context(run)
     estimate = measured_size(run, messages)
@@ -1155,7 +1229,7 @@ async def model_turn(run, step):
         await handle_delta(run, step, kind, data)
 
     answer = None
-    chosen = getattr(run, "next_model", None) or run.model
+    chosen = getattr(run, "next_model", None) or steady_model(run)
     temperature = getattr(run, "next_temperature", None)
     run.next_model = None
     run.next_temperature = None
@@ -1169,6 +1243,7 @@ async def model_turn(run, step):
             answer = await llm.stream_chat(chosen, messages, tools=offered, on_delta=on_delta, temperature=temperature, stop_flag=StreamGuard(run), effort=run.effort)
             flush_stream(run, step)
             learn_size(run, messages, answer)
+            remember_backup(run, answer)
             break
         except llm.ModelError as problem:
             if llm.is_overflow(str(problem)):
@@ -1481,6 +1556,7 @@ async def run_main(run, first_text):
             raise StopRun()
         for note in submitted.get("notes") or []:
             save_message(run.chat["id"], "note", note, hidden=1)
+        await project_map_note(run)
         before = await checkpoints.snapshot(run.wid, "before: " + first_text[:80])
         db.update("runs", "id", run.id, {"checkpoint_before": before})
         run.emit("checkpoint", {"commit": before})
@@ -1551,6 +1627,21 @@ async def run_main(run, first_text):
                     repairs = repairs + 1
                     save_message(run.chat["id"], "note", leaks.repair_note(tool_names(run.tool_specs), unknown), hidden=1)
                     continue
+                if answer["finish"] in ["length", "interrupted"] and nudges < 3:
+                    nudges = nudges + 1
+                    why = "it was too long" if answer["finish"] == "length" else "the connection to the AI provider broke"
+                    cut = answer.get("cut_calls") or []
+                    run.continuing = not answer.get("tool_calls") and bool(content.strip()) and not cut
+                    if cut:
+                        first = cut[0]
+                        target = (" for " + first["path"]) if first.get("path") else ""
+                        note = ("Your " + first["name"] + target + " was cut off after " + str(first["chars"]) + " characters because " + why + ", so it did not run and nothing was written. "
+                                "Do not send it whole again: it will be cut again. Write it in parts of at most about 300 lines: write_file with the first part and more: true, "
+                                "then write_file with append: true for each next part (the last one without more). Or split it into smaller files (components, modules).")
+                    else:
+                        note = "Your answer was cut off because " + why + ". Continue exactly where you stopped, without repeating anything. Write big files in smaller parts."
+                    save_message(run.chat["id"], "note", note, hidden=1)
+                    continue
                 if not content.strip() and answer["finish"] not in ["length", "interrupted"] and empties < 2:
                     empties = empties + 1
                     save_message(run.chat["id"], "note", "Your last turn ended with no answer and no tool call. Continue the task: call the next tool, or write your final answer to the user.", hidden=1)
@@ -1603,12 +1694,6 @@ async def run_main(run, first_text):
                     nudges = nudges + 1
                     note = "Your task list still has unfinished items. Continue working until every item is completed and verified, then update the list. If an item is truly impossible, mark the list honestly and explain why."
                     save_message(run.chat["id"], "note", note, hidden=1)
-                    continue
-                if answer["finish"] in ["length", "interrupted"] and nudges < 3:
-                    nudges = nudges + 1
-                    why = "it was too long" if answer["finish"] == "length" else "the connection to the AI provider broke"
-                    run.continuing = not answer.get("tool_calls") and bool(content.strip())
-                    save_message(run.chat["id"], "note", "Your answer was cut off because " + why + ". Continue exactly where you stopped, without repeating anything. Write big files in smaller parts.", hidden=1)
                     continue
                 break
             end_turn = False
@@ -1762,6 +1847,9 @@ async def helper_run(run, args, call_id):
     else:
         system = system + "\n\n" + prompt.computer_text(run.wid)
     system = system + "\n\nToday is " + time.strftime("%d %B %Y", time.gmtime()) + "."
+    scope = scope_of(args) if not agents.read_only(definition) else []
+    if scope:
+        system = system + "\n\nYou own only these paths: " + ", ".join(scope) + ". Other helpers work on the rest of the project at the same time: write only inside your paths, and read anything you need."
     messages = [{"role": "system", "content": system}, {"role": "user", "content": args.get("prompt") or args.get("description") or ""}]
     run.emit("sub", {"parent": call_id, "kind": "start", "text": args.get("description") or "Helper"})
     step = 0
@@ -1800,9 +1888,13 @@ async def helper_run(run, args, call_id):
             if args_value is None:
                 outcome = tools.result("Arguments were not valid JSON.", ok=False)
             else:
+                toolcatalog.coerce(next((spec for spec in found if spec["function"]["name"] == name), None), args_value)
                 run.emit("sub", {"parent": call_id, "kind": "tool", "name": name, "args": summarize_args(args_value)})
                 allowed = set(spec["function"]["name"] for spec in found)
                 check = await check_tool(run, name, args_value) if name in allowed else {"decision": "deny", "reason": "this helper does not have " + name}
+                outside = outside_scope(run, scope, name, args_value)
+                if outside:
+                    check = {"decision": "deny", "reason": outside}
                 if check.get("decision") == "deny":
                     outcome = tools.result("Not allowed: " + (check.get("reason") or "a rule refuses this call."), ok=False)
                 else:
@@ -1816,6 +1908,22 @@ async def helper_run(run, args, call_id):
                 parts.append({"type": "image_url", "image_url": {"url": data}})
             messages.append({"role": "user", "content": parts})
     return tools.result(last_text or "The helper used all its steps.", ok=False)
+
+
+WRITE_TOOLS = ("write_file", "edit_file", "multi_edit")
+
+
+def outside_scope(run, scope, name, args):
+    """A helper that owns some paths may only write there, so helpers working side by side never collide."""
+    if not scope or name not in WRITE_TOOLS:
+        return ""
+    try:
+        rel = sandbox.relative(run.wid, sandbox.resolve(run.wid, args.get("path")))
+    except Exception:
+        return ""
+    if any(rel == item or rel.startswith(item + "/") for item in scope):
+        return ""
+    return rel + " is outside the paths this helper owns (" + ", ".join(scope) + "). Another helper may be working there. Leave it and mention it in your report."
 
 
 def summarize_args(args):

@@ -10,7 +10,7 @@ import { useSettledText } from "../../lib/smooth"
 import ToolCall, { describe } from "./ToolCall"
 
 export const CATEGORY = {
-  read_file: "explore", list_dir: "explore", glob: "explore", grep: "explore", web_search: "explore", web_fetch: "explore",
+  read_file: "explore", list_dir: "explore", glob: "explore", grep: "explore", code: "explore", web_search: "explore", web_fetch: "explore",
   use_skill: "explore", memory: "explore", job_output: "explore", monitor: "run", advisor: "explore",
   write_file: "edit", edit_file: "edit", multi_edit: "edit", create_tool: "edit", save_skill: "edit",
   bash: "run", kill_job: "run", preview: "run",

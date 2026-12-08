@@ -1,4 +1,4 @@
-READ_ONLY = ["read_file", "list_dir", "glob", "grep", "web_search", "web_fetch", "research", "todo_write", "job_output", "monitor", "advisor", "ask_user", "use_skill", "forkwise_app", "check_project", "memory", "screenshot", "exit_plan_mode"]
+READ_ONLY = ["read_file", "list_dir", "glob", "grep", "code", "web_search", "web_fetch", "research", "todo_write", "job_output", "monitor", "advisor", "ask_user", "use_skill", "forkwise_app", "check_project", "memory", "screenshot", "exit_plan_mode"]
 BROWSER_READ_ONLY = ["screenshot", "read", "tabs", "wait"]
 COMPUTER_READ_ONLY = ["screenshot", "info", "windows", "wait"]
 
@@ -29,9 +29,11 @@ BUILTIN = [
         "limit": integer("How many lines to read, default 800."),
         "pages": string("PDF only: which pages, for example 1-5 or 2,7. Default: all."),
     }, ["path"]),
-    fn("write_file", "Create a new file or replace a whole file. Folders are created for you. Prefer edit_file for small changes in existing files.", {
+    fn("write_file", "Create a new file or replace a whole file. Folders are created for you. Prefer edit_file for small changes in existing files. A file longer than about 400 lines: write it in parts, the first with more: true, the next ones with append: true (the last one without more).", {
         "path": string("File path."),
-        "content": string("The complete content of the file."),
+        "content": string("The complete content of the file, or of this part."),
+        "append": boolean("Add content to the end of the existing file instead of replacing it."),
+        "more": boolean("More parts of this file follow: the code check waits for the last part."),
     }, ["path", "content"]),
     fn("edit_file", "Replace exact text in a file. old_string must match the file exactly, including spaces, and must be unique unless replace_all is true. Read the file first.", {
         "path": string("File path."),
@@ -92,6 +94,13 @@ BUILTIN = [
         "pattern": string("Glob pattern."),
         "path": string("Folder to search in."),
     }, ["pattern"]),
+    fn("code", "Code intelligence for the project, faster and cheaper than reading files. map: the most used files and their main functions (start here in a project you do not know). search: find code by meaning, for example query=where failed payments are retried. find: where a function, class or variable is defined (name=). refs: every place a name is used (name=), before you rename or change it. outline: the classes and functions of one file with line numbers (path=), then read only that part with read_file offset and limit. impact: which files and tests depend on the files you changed (paths=), and the command that runs only those tests.", {
+        "action": {"type": "string", "enum": ["map", "search", "find", "refs", "outline", "impact"], "description": "What to do."},
+        "query": string("search: what you are looking for, in words."),
+        "name": string("find and refs: the function, class or variable name (Class.method works too)."),
+        "path": string("outline: the file."),
+        "paths": {"type": "array", "items": {"type": "string"}, "description": "impact: the files you changed (default: the files changed in this task)."},
+    }, ["action"]),
     fn("grep", "Search file contents with a regular expression. Returns matching lines with file and line number.", {
         "pattern": string("Regular expression."),
         "path": string("Folder or file to search in."),
@@ -245,10 +254,11 @@ BUILTIN = [
         "options": {"type": "array", "items": {"type": "string"}, "description": "Possible answers to click, one per item (never several joined in one string). Only real answers: the user can always type their own."},
         "placeholder": string("Hint shown in the box where the user types, for example: Your brand name."),
     }, ["question"]),
-    fn("task", "Give a self-contained job to a helper agent with its own fresh context, and get its final report. explore: read-only, for searching a codebase or researching the web. general: can change files and run commands.", {
+    fn("task", "Give a self-contained job to a helper agent with its own fresh context, and get its final report. explore: read-only, for searching a codebase or researching the web. general: can change files and run commands. Several helpers called in the same turn run at the same time: explore helpers always, general helpers when each gets its own paths that do not overlap (for example one builds web/src/pages/shop, another web/src/pages/account, a third api/app/routes). Use that for big builds: plan the shared parts (types, API contract, styles) yourself first, then give each helper one part.", {
         "description": string("Three to six words, shown to the user."),
         "prompt": string("Full instructions. The helper cannot see this chat, so include everything it needs."),
         "agent": {"type": "string", "enum": ["explore", "general"]},
+        "paths": {"type": "array", "items": {"type": "string"}, "description": "general only: the files or folders this helper owns (for example web/src/pages/cart). Helpers whose paths do not overlap run at the same time; each may only write inside its own paths."},
     }, ["description", "prompt"]),
     fn("show_file", "Show a file you made to the user as a card with a preview and a download button. Use it for results like images, videos, audio, PDFs, documents, zip files and data exports.", {
         "path": string("File path."),
@@ -328,7 +338,7 @@ def pick(wanted):
     return result
 
 
-EXPLORE_TOOLS = ["read_file", "list_dir", "glob", "grep", "web_search", "web_fetch", "research", "screenshot"]
+EXPLORE_TOOLS = ["read_file", "list_dir", "glob", "grep", "code", "web_search", "web_fetch", "research", "screenshot"]
 GENERAL_EXCLUDE = ["task", "ask_user", "todo_write", "memory", "create_tool", "save_skill", "venture", "ship"]
 
 

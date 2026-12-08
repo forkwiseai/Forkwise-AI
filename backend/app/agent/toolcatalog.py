@@ -27,7 +27,7 @@ from app import config
 LIGHT_CORE = {"web_search", "web_fetch", "research", "memory", "ask_user", "read_file", "forkwise_app", "todo_write"}
 
 CORE = {
-    "read_file", "write_file", "edit_file", "multi_edit", "batch", "list_dir", "glob", "grep", "bash",
+    "read_file", "write_file", "edit_file", "multi_edit", "batch", "list_dir", "glob", "grep", "code", "bash",
     "todo_write", "web_search", "web_fetch", "ask_user", "exit_plan_mode",
 }
 HINT = " Call it with {} to get the full definition."
@@ -140,10 +140,54 @@ def coerce_value(value, kind):
     return value
 
 
+# Other names models use for the same argument. A call like write_file(file_path=..., contents=...) is what the
+# model meant; refusing it costs a whole turn and, worse, write_file without content used to report a missing
+# file body after the model had written it.
+ARG_ALIASES = {
+    "path": ("file_path", "filepath", "file", "filename", "file_name", "target_file", "relative_path", "absolute_path", "fname"),
+    "content": ("contents", "file_content", "file_contents", "text", "code", "body", "data", "file_text", "new_content", "source", "content_text"),
+    "command": ("cmd", "shell", "script", "commands"),
+    "old_string": ("old_str", "old_text", "old", "search", "find", "original"),
+    "new_string": ("new_str", "new_text", "new", "replace", "replacement", "updated"),
+    "pattern": ("regex", "regexp", "search_pattern"),
+    "query": ("q", "search_query", "keywords", "search_term"),
+    "url": ("link", "href", "uri", "address"),
+    "edits": ("changes", "replacements", "edit_list"),
+    "prompt": ("instructions", "task", "message"),
+    "name": ("symbol", "identifier", "function_name", "class_name"),
+}
+
+
+def rename_args(spec, args):
+    """Moves arguments written under another name to the name the schema has. Returns the list of renames."""
+    parameters = (spec.get("function") or {}).get("parameters") or {}
+    properties = parameters.get("properties") or {}
+    moved = []
+    for wanted, aliases in ARG_ALIASES.items():
+        if wanted not in properties or args.get(wanted) is not None:
+            continue
+        for alias in aliases:
+            if alias in args and alias not in properties and args[alias] is not None:
+                args[wanted] = args.pop(alias)
+                moved.append(alias + "->" + wanted)
+                break
+    # One required argument missing and one argument the schema does not know: that is the same argument.
+    missing = [key for key in parameters.get("required") or [] if args.get(key) is None]
+    unknown = [key for key in args if key not in properties]
+    if len(missing) == 1 and len(unknown) == 1:
+        kind = (properties.get(missing[0]) or {}).get("type")
+        value = args[unknown[0]]
+        if kind is None or type_ok(value, kind) or (kind == "string" and isinstance(value, (int, float))):
+            args[missing[0]] = args.pop(unknown[0])
+            moved.append(unknown[0] + "->" + missing[0])
+    return moved
+
+
 def coerce(spec, args):
-    """Fixes top-level argument types in place, following the tool's schema. Returns args."""
+    """Fixes argument names and top-level types in place, following the tool's schema. Returns args."""
     if not spec or not isinstance(args, dict):
         return args
+    rename_args(spec, args)
     properties = ((spec.get("function") or {}).get("parameters") or {}).get("properties") or {}
     for key in list(args.keys()):
         rule = properties.get(key)

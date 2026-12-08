@@ -73,11 +73,21 @@ function shortPath(path) {
 export function describe(name, args, meta) {
   const m = meta || {}
   if (name === "read_file") return { icon: FileText, verb: "Read", target: shortPath(args.path) }
-  if (name === "write_file") return { icon: FilePlus, verb: m.created === false ? "Rewrote" : "Wrote", target: shortPath(args.path), diff: m }
+  if (name === "write_file") return { icon: FilePlus, verb: args.append ? "Added to" : m.created === false ? "Rewrote" : "Wrote", target: shortPath(args.path), diff: m }
   if (name === "edit_file" || name === "multi_edit") return { icon: FilePen, verb: "Edited", target: shortPath(args.path), diff: m }
   if (name === "list_dir") return { icon: FolderTree, verb: "Looked through", target: shortPath(args.path) || "the project" }
   if (name === "glob") return { icon: FileSearch, verb: "Found files", target: args.pattern }
   if (name === "grep") return { icon: Search, verb: "Searched code for", target: args.pattern }
+  if (name === "code") {
+    const action = args.action || ""
+    if (action === "map") return { icon: FolderTree, verb: "Mapped the project" }
+    if (action === "search") return { icon: Search, verb: "Searched code by meaning for", target: args.query }
+    if (action === "find") return { icon: FileSearch, verb: "Found where it is defined:", target: args.name, code: true }
+    if (action === "refs") return { icon: FileSearch, verb: "Found every use of", target: args.name, code: true }
+    if (action === "outline") return { icon: FileText, verb: "Outlined", target: shortPath(args.path) }
+    if (action === "impact") return { icon: FileSearch, verb: "Checked what depends on", target: (args.paths || []).map(shortPath).join(", ") || "the changes" }
+    return { icon: Search, verb: "Looked through the code" }
+  }
   if (name === "bash") return { icon: TerminalSquare, verb: args.run_in_background ? "Started" : "Ran", target: args.description || args.command, code: !args.description }
   if (name === "job_output") return { icon: TerminalSquare, verb: "Checked", target: args.job_id }
   if (name === "kill_job") return { icon: Square, verb: "Stopped", target: args.job_id }
