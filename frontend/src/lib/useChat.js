@@ -145,6 +145,7 @@ function applyEvent(state, event) {
     if (hasMessage(state.messages, event.id)) return { ...state, live }
     return { ...state, messages: [...state.messages, { id: event.id, role: "user", content: event.content, meta: event.meta || {} }], live }
   }
+  if (kind === "proof") return { ...state, messages: state.messages.map((message) => (message.id === event.id ? { ...message, meta: { ...(message.meta || {}), proof: event.proof } } : message)), live }
   if (kind === "retract") return { ...state, messages: state.messages.filter((message) => message.id !== event.id), live: { ...live, text: "", reasoning: "" } }
   if (kind === "todos") return { ...state, todos: event.todos, live }
   if (kind === "preview") return { ...state, preview: { url: event.url, port: event.port }, live }

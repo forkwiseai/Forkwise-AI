@@ -22,8 +22,12 @@ import threading
 
 from app import config
 
+# A question or a chat that builds nothing needs few tools in full; the rest stay listed as one-line stubs the
+# model can still call. On a 24k-token model the full set alone took a third of the window for "what is the dollar rate".
+LIGHT_CORE = {"web_search", "web_fetch", "memory", "ask_user", "read_file", "forkwise_app", "todo_write"}
+
 CORE = {
-    "read_file", "write_file", "edit_file", "multi_edit", "list_dir", "glob", "grep", "bash",
+    "read_file", "write_file", "edit_file", "multi_edit", "batch", "list_dir", "glob", "grep", "bash",
     "todo_write", "web_search", "web_fetch", "ask_user", "exit_plan_mode",
 }
 HINT = " Call it with {} to get the full definition."

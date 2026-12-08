@@ -810,6 +810,7 @@ async def preview(run, args):
         tries = tries + 1
         await run.sleep(1.5)
     url = preview_url(run.wid, port, path)
+    run.preview_url = url
     run.emit("preview", {"url": url, "port": port})
     if status == 0:
         return result("Preview registered at " + url + " but nothing answers on port " + str(port) + " yet (" + problem + "). Check the server job output.", ok=False, meta={"url": url, "port": port})

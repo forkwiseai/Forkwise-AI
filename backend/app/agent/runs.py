@@ -308,7 +308,9 @@ async def refresh_tools(run):
         found.append(advisor.SPEC)
     found = drop_unneeded(run, found)
     model_key = (run.model or {}).get("key", "")
-    sent, full, stubbed = toolcatalog.build(found, core=toolcatalog.CORE | getattr(run, "promoted", set()), full_all=run.mode == "plan" or not toolcatalog.stubs_pay_off(model_key))
+    light = run.mode != "plan" and not prompt.wants_build(run.chat, getattr(run, "request", "") or "")
+    core = (toolcatalog.LIGHT_CORE if light else toolcatalog.CORE) | getattr(run, "promoted", set())
+    sent, full, stubbed = toolcatalog.build(found, core=core, full_all=run.mode == "plan" or not toolcatalog.stubs_pay_off(model_key))
     run.tool_specs = sent
     run.full_specs = full
     run.stubbed = stubbed
@@ -920,13 +922,64 @@ def allow_key(name, args):
     return name
 
 
-async def execute_call(run, call):
+BATCHABLE = {"read_file", "write_file", "edit_file", "multi_edit", "list_dir", "glob", "grep", "bash", "web_search", "web_fetch", "check_project", "job_output"}
+BATCH_MAX = 25
+BATCH_ITEM_TEXT = 6000
+
+
+async def run_batch(run, call, args):
+    """Many tool calls in one model step. Each goes through the same rules, hooks, approvals and code checks as a
+    call on its own; only the round trips to the model are saved (a site's twelve files in one step, not twelve)."""
+    items = args.get("calls")
+    if not isinstance(items, list) or not items:
+        return tools.result("calls must be a list of {tool, args}.", ok=False)
+    stop_on_error = args.get("stop_on_error", True) is not False
+    lines = []
+    failed = 0
+    done = 0
+    for index, item in enumerate(items[:BATCH_MAX]):
+        name = str((item or {}).get("tool") or (item or {}).get("name") or "").strip()
+        sub_args = (item or {}).get("args") or (item or {}).get("arguments") or {}
+        if isinstance(sub_args, str):
+            try:
+                sub_args = json.loads(sub_args)
+            except ValueError:
+                sub_args = {}
+        if name not in BATCHABLE or (run.mode == "plan" and name not in specs.READ_ONLY):
+            lines.append(str(index + 1) + ". " + (name or "?") + ": not allowed inside batch. Call it on its own.")
+            failed = failed + 1
+            if stop_on_error:
+                break
+            continue
+        sub = {"id": call["id"] + "-" + str(index + 1), "function": {"name": name, "arguments": json.dumps(sub_args)}}
+        _, used, outcome = await execute_call(run, sub, quiet=True)
+        track_call(run, name, used, outcome)
+        repeat_trouble(run, name, outcome)
+        done = done + 1
+        text = str(outcome.get("text") or "")
+        limit = BATCH_ITEM_TEXT * 2 if name == "read_file" else BATCH_ITEM_TEXT
+        lines.append(str(index + 1) + ". " + name + " " + ("ok" if outcome["ok"] else "FAILED") + ": " + tools.short(text, limit))
+        run.emit("tool_output", {"id": call["id"], "text": ("ok   " if outcome["ok"] else "FAIL ") + name + " " + str(used.get("path") or used.get("command") or used.get("pattern") or used.get("query") or "")[:120] + "\n"})
+        if not outcome["ok"]:
+            failed = failed + 1
+            if stop_on_error:
+                break
+    head = str(done) + " call(s) ran" + (", " + str(failed) + " failed" if failed else "") + ("" if len(items) <= BATCH_MAX else ", only the first " + str(BATCH_MAX) + " were run") + "."
+    if failed and stop_on_error and len(lines) < len(items[:BATCH_MAX]):
+        head = head + " Stopped at the first failure; the calls after it did not run."
+    return tools.result(head + "\n\n" + "\n\n".join(lines), ok=failed == 0, meta={"batch": done, "failed": failed})
+
+
+async def execute_call(run, call, quiet=False):
     name = call["function"]["name"]
     args, raw = parse_args(call)
     if args is None:
         return name, {}, tools.result("Your arguments for " + name + " were not valid JSON. Send them again as one JSON object. What you sent began with: " + raw[:200], ok=False)
     toolcatalog.coerce((getattr(run, "full_specs", None) or {}).get(name), args)
-    run.emit("tool_start", {"id": call["id"], "name": name, "args": args})
+    if not quiet:
+        run.emit("tool_start", {"id": call["id"], "name": name, "args": args})
+    if name == "batch":
+        return name, args, await run_batch(run, call, args)
     shown = toolcatalog.gate(run, name, args)
     if shown is not None:
         toolcatalog.promote(run, name)
@@ -1065,7 +1118,32 @@ APP_TYPES = [".jsx", ".tsx", ".vue", ".svelte", ".html"]
 SERVER_WORDS = ["dev", "start", "serve", "uvicorn", "flask", "node ", "python -m http", "vite", "next", "dotnet run", "npm run", "pnpm", "gunicorn", "php -s"]
 
 
+TINY_EDIT_LINES = 2
+TINY_WINDOW = 12
+TINY_SHARE = 9
+
+
+def tiny_edit_check(run, name, outcome):
+    """Many one-line edits in a row is slow and expensive building: each costs a full model step. After a window of
+    mostly tiny edits the agent is told to plan the rest of the change and write it in one go."""
+    if name not in ("edit_file", "multi_edit", "write_file") or not outcome["ok"]:
+        return
+    meta = outcome.get("meta") or {}
+    size = int(meta.get("added") or 0) + int(meta.get("removed") or 0)
+    log = getattr(run, "edit_sizes", None)
+    if log is None:
+        log = run.edit_sizes = []
+    log.append(size)
+    recent = log[-TINY_WINDOW:]
+    if len(recent) == TINY_WINDOW and len(log) % TINY_WINDOW == 0 and sum(1 for item in recent if item <= TINY_EDIT_LINES) >= TINY_SHARE:
+        save_message(run.chat["id"], "note", "Your last " + str(TINY_WINDOW) + " edits changed one or two lines each. That is the slowest way to build: every edit is a full step. Stop and list everything the feature or file still needs, then make all of it at once: rewrite the file completely with write_file, or put every change into one multi_edit, or write several files in one batch call. Then run and check once.", hidden=1)
+        run.emit("notice", {"text": "Many one-line edits in a row, so the agent was told to write the rest in one go."})
+
+
 def track_call(run, name, args, outcome):
+    tiny_edit_check(run, name, outcome)
+    if name == "screenshot" and outcome["ok"] and (outcome.get("meta") or {}).get("image"):
+        run.last_shot = outcome["meta"]["image"]
     if not hasattr(run, "wrote"):
         run.wrote = {}
         run.last_cmd = None
@@ -1506,6 +1584,9 @@ async def run_main(run, first_text):
         if run.changed and not run.local:
             files = await checkpoints.changed_files(run.wid, db.one_row("SELECT checkpoint_before FROM runs WHERE id = ?", (run.id,))["checkpoint_before"])
             run.emit("changes", {"files": files})
+            proof = build_proof(run, status, files)
+            if proof is not None:
+                attach_proof(run, proof)
         async def turn_core(event):
             return None
         if getattr(run, "engine", None) is not None:
@@ -1534,6 +1615,51 @@ async def run_main(run, first_text):
     run.finished_at = time.time()
     ACTIVE.pop(run.chat["id"], None)
     run.emit("done", {"status": status})
+
+
+def build_proof(run, status, files):
+    """What really happened, shown under the final answer: which checks ran and passed, where to see the result,
+    what changed and what it cost. Forkwise does not only say "done"; it shows the evidence."""
+    if not run.changed or run.mode == "plan":
+        return None
+    checks = []
+    if getattr(run, "verified", False):
+        checks.append({"ok": True, "text": "Independent check passed: build, tests and running services"})
+    elif getattr(run, "wrote", None):
+        checks.append({"ok": False, "text": "The independent build and test check did not pass"})
+    tested = [(command, code) for command, code in getattr(run, "commands", []) if TEST_RUNNERS.search(command)]
+    if tested:
+        command, code = tested[-1]
+        checks.append({"ok": code == 0, "text": ("Passed: " if code == 0 else "Failed: ") + command[:90]})
+    for path, item in (getattr(run, "doc_stats", None) or {}).items():
+        size = (str(item["slides"]) + " slides") if "slides" in item else (str(item.get("pages")) + " pages" if item.get("pages") else "")
+        checks.append({"ok": True, "text": "Document checked: " + str(path)[-60:] + (" (" + size + ")" if size else "")})
+    if getattr(run, "served", False):
+        checks.append({"ok": True, "text": "The app was started and opened in the browser"})
+    if getattr(run, "last_shot", ""):
+        checks.append({"ok": True, "text": "Looked at the result in a screenshot"})
+    if getattr(run, "wrap_up", False):
+        checks.append({"ok": False, "text": "Stopped early: the same problem kept coming back"})
+    seconds = int(max(0, time.time() - getattr(run, "started_at", time.time())))
+    return {
+        "status": "checked" if getattr(run, "verified", False) and status == "done" else ("stopped" if status != "done" else "unchecked"),
+        "checks": checks[:8],
+        "preview": getattr(run, "preview_url", "") or "",
+        "shot": getattr(run, "last_shot", "") or "",
+        "files": len(files or []),
+        "seconds": seconds,
+        "cost": round(float(getattr(run, "cost", 0.0) or 0.0), 4),
+    }
+
+
+def attach_proof(run, proof):
+    row = db.one_row("SELECT id, meta FROM messages WHERE chat_id = ? AND role = 'assistant' AND hidden = 0 AND created_at >= ? ORDER BY created_at DESC, id DESC LIMIT 1", (run.chat["id"], getattr(run, "started_at", 0) - 1))
+    if row is None:
+        return
+    meta = db.load_json(row["meta"], {})
+    meta["proof"] = proof
+    db.execute("UPDATE messages SET meta = ? WHERE id = ?", (json.dumps(meta), row["id"]))
+    run.emit("proof", {"id": row["id"], "proof": proof})
 
 
 async def run_subagent(run, args, call_id):

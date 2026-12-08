@@ -47,6 +47,13 @@ BUILTIN = [
             "replace_all": {"type": "boolean"},
         }, "required": ["old_string", "new_string"]}},
     }, ["path", "edits"]),
+    fn("batch", "Run several tool calls in one step, in order, and get all results back together. Use it to save steps and money: read the 6 files you need at once, write every file of a new page or feature in one go (complete files), or run a few short commands. Up to 25 calls. Allowed inside: read_file, write_file, edit_file, multi_edit, list_dir, glob, grep, bash (short commands, not servers), web_search, web_fetch, check_project, job_output. It stops at the first failure unless stop_on_error is false.", {
+        "calls": {"type": "array", "description": "The calls, in order.", "items": {"type": "object", "properties": {
+            "tool": {"type": "string", "description": "Tool name, for example write_file."},
+            "args": {"type": "object", "description": "That tool's arguments, exactly as you would pass them to it."},
+        }, "required": ["tool", "args"]}},
+        "stop_on_error": boolean("Stop at the first failed call (default true)."),
+    }, ["calls"]),
     fn("list_dir", "List files and folders as a tree. Big folders like node_modules are skipped.", {
         "path": string("Folder, default is the project folder."),
         "depth": integer("How deep to go, default 3."),

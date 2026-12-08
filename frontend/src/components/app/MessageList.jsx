@@ -7,6 +7,7 @@ import Flow, { buildFlow } from "./Flow"
 import { rawUrl } from "../../lib/api"
 import { findLinks, linkParts } from "../../lib/links"
 import LinkCard from "./LinkCard"
+import ProofCard from "./ProofCard"
 import { useSmoothText } from "../../lib/smooth"
 import ForkMark, { markMode } from "./ForkMark"
 import WaveText from "./WaveText"
@@ -242,6 +243,7 @@ export default function MessageList({ state, wid, respond, onPreview, onRewind, 
                   {drafts.map((draft, i) => <DraftCall key={i} draft={draft} />)}
                 </div>
               )}
+              {!(lastTurn && live.running) && turnProof(turn.items) && <ProofCard proof={turnProof(turn.items)} wid={wid} />}
               {lastTurn && live.running && Object.keys(live.waiting).length === 0 && !(live.reasoning && !live.text && drafts.length === 0 && !anyRunning(live.tools, results)) && <ProcessLine state={state} drafts={drafts} results={results} />}
               {!live.running && lastText(turn.items) && (lastTurn || !readOnly) && (
                 <div className={"fw-msg-actions fw-left" + (lastTurn ? "" : " fw-hover-only")}>
@@ -275,6 +277,13 @@ function anyRunning(tools, results) {
     if (tools[id].status === "running" && !results[id]) return true
   }
   return false
+}
+
+function turnProof(items) {
+  for (let i = items.length - 1; i >= 0; i -= 1) {
+    if (items[i].role === "assistant" && items[i].meta && items[i].meta.proof) return items[i].meta.proof
+  }
+  return null
 }
 
 function lastText(items) {
