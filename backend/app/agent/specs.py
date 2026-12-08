@@ -128,8 +128,9 @@ BUILTIN = [
         "path": string("For start: URL path to check, default /."),
     }, ["action"]),
     fn("scaffold", "Create a new project from a tested starter with versions that work together, install its packages, run its tests and start its servers. Use it to begin any new web app, site or API instead of writing config by hand. "
-        "Templates: react (React + Vite + Tailwind CSS 4 + Router), api (FastAPI + SQLite + pytest), fullstack (both, wired together with an /api proxy), static (plain HTML/CSS/JS). Then build the real product on top.", {
-        "template": string("react | api | fullstack | static"),
+        "Templates: react (React + Vite + Tailwind CSS 4 + Router), api (FastAPI + SQLite + pytest), fullstack (both, wired together with an /api proxy), static (plain HTML/CSS/JS), "
+        "game-2d (Phaser 3, playable at once), game-3d (three.js), game-godot (a Godot 4 project), game-unity (Unity 6 C# scripts and setup). Then build the real product on top. For games load the game-making skill.", {
+        "template": string("react | api | fullstack | static | game-2d | game-3d | game-godot | game-unity"),
         "folder": string("New folder inside the project, for example shop."),
         "title": string("Product name shown in the starter."),
         "language": string("Site language: en, fa, ar or he. fa, ar and he give a right-to-left starter (lang, dir=rtl, matching font, locale helpers). Default: the language the user wrote in."),

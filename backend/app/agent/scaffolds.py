@@ -333,9 +333,13 @@ TEMPLATES = {
     "fullstack": "React/Vite/Tailwind 4 frontend in web/ + FastAPI/SQLite backend in api/, /api proxied, tests included",
     "static": "Plain HTML/CSS/JS website (no build step)",
 }
+from app.agent import gamekit  # noqa: E402
+TEMPLATES.update(gamekit.TEMPLATES)
 
 
 def files_for(template, title, name, lang="en"):
+    if template in gamekit.TEMPLATES:
+        return gamekit.files_for(template, title, name)
     lang = language(lang)
     if template == "react":
         return web(name, title, lang=lang), [("npm install --no-audit --no-fund", ".")], [{"name": "web", "command": "npm run dev", "cwd": ".", "port": 5173}]

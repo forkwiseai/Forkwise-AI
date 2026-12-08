@@ -24,6 +24,10 @@ RUN apt-get update \
     && (apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng tesseract-ocr-fas tesseract-ocr-ara || true) \
     && rm -rf /var/lib/apt/lists/*
 
+# Godot 4 for game projects: opened headless to import and check them. Optional, like the fonts above.
+RUN (curl -fsSL -o /tmp/godot.zip https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip \
+     && unzip -q /tmp/godot.zip -d /opt/godot && ln -sf /opt/godot/Godot_v4.3-stable_linux.x86_64 /usr/local/bin/godot) || true; rm -f /tmp/godot.zip
+
 RUN pip install --no-cache-dir playwright==1.49.1 \
         requests httpx beautifulsoup4 lxml pandas numpy matplotlib openpyxl \
         fastapi uvicorn flask pillow python-docx python-pptx xlsxwriter reportlab pypdf yt-dlp \
