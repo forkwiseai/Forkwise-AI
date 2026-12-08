@@ -7,7 +7,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
     PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        curl wget git jq zip unzip ripgrep ffmpeg imagemagick sqlite3 build-essential \
+        curl wget git jq zip unzip ripgrep ffmpeg imagemagick sqlite3 build-essential openssh-client sshpass rsync \
         pandoc poppler-utils python3-venv procps lsof htop nano less ca-certificates gnupg psmisc \
     && curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
     && apt-get install -y --no-install-recommends nodejs \

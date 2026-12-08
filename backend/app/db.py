@@ -358,7 +358,12 @@ CREATE TABLE IF NOT EXISTS schedules (
     last_run REAL NOT NULL DEFAULT 0,
     next_run REAL NOT NULL DEFAULT 0,
     last_chat TEXT NOT NULL DEFAULT '',
-    created_at REAL NOT NULL
+    created_at REAL NOT NULL,
+    interval_hours INTEGER NOT NULL DEFAULT 0,
+    runs_left INTEGER NOT NULL DEFAULT -1,
+    chat_id TEXT NOT NULL DEFAULT '',
+    workspace_id TEXT NOT NULL DEFAULT '',
+    grants TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS schedules_user ON schedules(user_id);
 CREATE TABLE IF NOT EXISTS ventures (
@@ -844,6 +849,11 @@ MYSQL_COLUMNS = [
     ("sessions", "ip", "VARCHAR(64) NOT NULL DEFAULT ''"),
     ("sessions", "user_agent", "VARCHAR(400) NOT NULL DEFAULT ''"),
     ("sessions", "last_seen", "DOUBLE NOT NULL DEFAULT 0"),
+    ("schedules", "interval_hours", "INT NOT NULL DEFAULT 0"),
+    ("schedules", "runs_left", "INT NOT NULL DEFAULT -1"),
+    ("schedules", "chat_id", "VARCHAR(64) NOT NULL DEFAULT ''"),
+    ("schedules", "workspace_id", "VARCHAR(64) NOT NULL DEFAULT ''"),
+    ("schedules", "grants", "VARCHAR(255) NOT NULL DEFAULT ''"),
 ]
 
 
@@ -928,6 +938,11 @@ def connect():
             CONNECTION.execute("ALTER TABLE chats ADD COLUMN local_path TEXT NOT NULL DEFAULT ''")
         if "local_device" not in chat_columns:
             CONNECTION.execute("ALTER TABLE chats ADD COLUMN local_device TEXT NOT NULL DEFAULT ''")
+        schedule_columns = [row["name"] for row in CONNECTION.execute("PRAGMA table_info(schedules)").fetchall()]
+        for column, definition in (("interval_hours", "INTEGER NOT NULL DEFAULT 0"), ("runs_left", "INTEGER NOT NULL DEFAULT -1"), ("chat_id", "TEXT NOT NULL DEFAULT ''"),
+                                   ("workspace_id", "TEXT NOT NULL DEFAULT ''"), ("grants", "TEXT NOT NULL DEFAULT ''")):
+            if column not in schedule_columns:
+                CONNECTION.execute("ALTER TABLE schedules ADD COLUMN " + column + " " + definition)
         session_columns = [row["name"] for row in CONNECTION.execute("PRAGMA table_info(sessions)").fetchall()]
         for column, definition in (("ip", "TEXT NOT NULL DEFAULT ''"), ("user_agent", "TEXT NOT NULL DEFAULT ''"), ("last_seen", "REAL NOT NULL DEFAULT 0")):
             if column not in session_columns:

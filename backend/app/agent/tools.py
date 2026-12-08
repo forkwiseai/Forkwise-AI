@@ -1749,6 +1749,12 @@ async def execute(run, name, args, call_id):
             return await web_search(run, args)
         if name == "web_fetch":
             return await web_fetch(run, args)
+        if name == "server":
+            from app.agent import ops
+            return await ops.server(run, args)
+        if name == "schedule":
+            from app.agent import ops
+            return await ops.schedule(run, args)
         if name == "research":
             return await research(run, dict(args, _call_id=call_id))
         if name == "todo_write":

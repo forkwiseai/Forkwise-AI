@@ -259,7 +259,11 @@ def save_message(chat_id, role, content="", reasoning="", tool_calls=None, tool_
     return db.insert("messages", values)
 
 
-RARE_TOOLS = {"video": re.compile(r"video|ویدیو|ویدئو|فیلم|clip|animation|انیمیشن|reel|tiktok|تیک ?تاک|render", re.I)}
+RARE_TOOLS = {
+    "video": re.compile(r"video|ویدیو|ویدئو|فیلم|clip|animation|انیمیشن|reel|tiktok|تیک ?تاک|render", re.I),
+    "server": re.compile(r"server|ssh|vps|deploy|host|سرور|دیپلوی|هاست|آپلود رو سرور|\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b", re.I),
+    "schedule": re.compile(r"every|schedul|daily|hourly|weekly|morning|tonight|overnight|automat|cron|remind|later|هر ?\d|هر روز|هر ساعت|روزانه|صبح|شب|زمان.?بندی|خودکار|اتومات|یادآوری|بعدا", re.I),
+}
 
 
 def drop_unneeded(run, found):
@@ -986,7 +990,7 @@ async def execute_call(run, call, quiet=False):
         return name, args, tools.result(shown, meta={"schema": True})
     if run.mode == "plan" and name == "task":
         args["agent"] = "explore"
-    must = integrations.always_ask(name, args)
+    must = integrations.always_ask(name, args, getattr(run, "grants", ()))
     ask_first = must or (run.mode == "ask" and tools.needs_approval(name, args))
     check = await check_tool(run, name, args)
     if check.get("decision") == "deny":

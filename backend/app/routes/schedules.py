@@ -7,8 +7,11 @@ from app import providers, db, config, plans
 from app.routes.auth import current_user
 from app.agent import runs
 
-EVERY = ["hourly", "daily", "weekdays", "weekly"]
-KINDS = ["chat", "code", "design"]
+EVERY = ["hourly", "interval", "daily", "weekdays", "weekly"]
+KINDS = ["chat", "code", "design", "studio"]
+# What an unattended run may do without asking, because the user approved it when the schedule was made:
+# push to a branch that is not the default branch and open a pull request; change their server.
+GRANTS = ["github_branch", "server"]
 
 
 class ScheduleBody(BaseModel):
@@ -21,6 +24,8 @@ class ScheduleBody(BaseModel):
     at_time: str = "09:00"
     tz_offset: int = 0
     enabled: bool = True
+    interval_hours: int = 0
+    runs: int = 0
 
 
 class ScheduleChange(BaseModel):
@@ -33,6 +38,7 @@ class ScheduleChange(BaseModel):
     at_time: str = None
     tz_offset: int = None
     enabled: bool = None
+    interval_hours: int = None
 
 
 def clean_time(value):
@@ -47,7 +53,9 @@ def clean_time(value):
     return str(hour).rjust(2, "0") + ":" + str(minute).rjust(2, "0")
 
 
-def next_time(every, at_time, tz_offset, after):
+def next_time(every, at_time, tz_offset, after, interval_hours=0):
+    if every == "interval" and int(interval_hours or 0) >= 1:
+        return after + int(interval_hours) * 3600
     hour = int(at_time.split(":")[0])
     minute = int(at_time.split(":")[1])
     shift = max(-840, min(tz_offset, 840)) * 60
@@ -85,7 +93,53 @@ def public_schedule(row):
         "last_run": row["last_run"],
         "next_run": row["next_run"] if row["enabled"] else 0,
         "last_chat": row["last_chat"],
+        "interval_hours": row["interval_hours"] if "interval_hours" in row.keys() else 0,
+        "runs_left": row["runs_left"] if "runs_left" in row.keys() else -1,
+        "chat_id": row["chat_id"] if "chat_id" in row.keys() else "",
+        "grants": [item for item in str(row["grants"] if "grants" in row.keys() else "").split(",") if item],
+        "every_text": describe_every(row),
     }
+
+
+def describe_every(row):
+    every = row["every"]
+    if every == "interval":
+        return "every " + str(row["interval_hours"]) + " hours"
+    if every == "hourly":
+        return "every hour"
+    return every + " at " + row["at_time"]
+
+
+def create_row(user, values):
+    """Inserts a schedule from clean values and returns it as a row dict. Used by the page and by the agent."""
+    every = values.get("every") if values.get("every") in EVERY else "daily"
+    hours = max(0, min(int(values.get("interval_hours") or 0), 48))
+    if every == "interval" and hours < 1:
+        every = "daily"
+    at_time = clean_time(values.get("at_time"))
+    tz_offset = int(values.get("tz_offset") or 0)
+    schedule_id = db.new_id("sch_")
+    db.insert("schedules", {
+        "id": schedule_id,
+        "user_id": user["id"],
+        "name": (str(values.get("name") or "").strip() or str(values.get("prompt") or "")[:40])[:80],
+        "prompt": str(values.get("prompt") or "")[:8000],
+        "kind": values.get("kind") if values.get("kind") in KINDS else "code",
+        "project_id": values.get("project_id") or None,
+        "model": str(values.get("model") or "")[:120],
+        "every": every,
+        "at_time": at_time,
+        "tz_offset": tz_offset,
+        "enabled": 1,
+        "next_run": next_time(every, at_time, tz_offset, db.now(), hours),
+        "created_at": db.now(),
+        "interval_hours": hours,
+        "runs_left": int(values.get("runs_left") if values.get("runs_left") is not None else -1),
+        "chat_id": str(values.get("chat_id") or ""),
+        "workspace_id": str(values.get("workspace_id") or ""),
+        "grants": ",".join(item for item in str(values.get("grants") or "").split(",") if item in GRANTS),
+    })
+    return db.one_row("SELECT * FROM schedules WHERE id = ?", (schedule_id,))
 
 
 def own_schedule(user, schedule_id):
@@ -118,26 +172,13 @@ def create_schedule(body: ScheduleBody, request: Request):
     count = db.one_row("SELECT COUNT(*) AS n FROM schedules WHERE user_id = ?", (user["id"],))["n"]
     if count >= 20:
         raise HTTPException(status_code=400, detail="You can have up to 20 schedules.")
-    every = body.every if body.every in EVERY else "daily"
-    kind = body.kind if body.kind in KINDS else "code"
-    at_time = clean_time(body.at_time)
-    schedule_id = db.new_id("sch_")
-    db.insert("schedules", {
-        "id": schedule_id,
-        "user_id": user["id"],
-        "name": (body.name.strip() or prompt[:40])[:80],
-        "prompt": prompt[:8000],
-        "kind": kind,
-        "project_id": check_project(user, body.project_id),
-        "model": body.model[:120],
-        "every": every,
-        "at_time": at_time,
-        "tz_offset": body.tz_offset,
-        "enabled": 1 if body.enabled else 0,
-        "next_run": next_time(every, at_time, body.tz_offset, db.now()),
-        "created_at": db.now(),
-    })
-    return {"schedule": public_schedule(db.one_row("SELECT * FROM schedules WHERE id = ?", (schedule_id,)))}
+    row = create_row(user, {"name": body.name, "prompt": prompt, "kind": body.kind, "project_id": check_project(user, body.project_id), "model": body.model,
+                            "every": body.every, "interval_hours": body.interval_hours, "at_time": body.at_time, "tz_offset": body.tz_offset,
+                            "runs_left": body.runs if body.runs > 0 else -1})
+    if not body.enabled:
+        db.update("schedules", "id", row["id"], {"enabled": 0})
+        row = db.one_row("SELECT * FROM schedules WHERE id = ?", (row["id"],))
+    return {"schedule": public_schedule(row)}
 
 
 def change_schedule(schedule_id: str, body: ScheduleChange, request: Request):
@@ -162,10 +203,12 @@ def change_schedule(schedule_id: str, body: ScheduleChange, request: Request):
         values["tz_offset"] = body.tz_offset
     if body.enabled is not None:
         values["enabled"] = 1 if body.enabled else 0
+    if body.interval_hours is not None:
+        values["interval_hours"] = max(0, min(int(body.interval_hours), 48))
     if values:
         merged = dict(row)
         merged.update(values)
-        values["next_run"] = next_time(merged["every"], merged["at_time"], merged["tz_offset"], db.now())
+        values["next_run"] = next_time(merged["every"], merged["at_time"], merged["tz_offset"], db.now(), merged.get("interval_hours") or 0)
         db.update("schedules", "id", schedule_id, values)
     return {"schedule": public_schedule(db.one_row("SELECT * FROM schedules WHERE id = ?", (schedule_id,)))}
 
@@ -187,8 +230,24 @@ def launch(row):
         return ""
     if not has_room(user):
         return ""
+    grants = set(item for item in str(row["grants"] or "").split(",") if item)
+    note = ("\n\n(This is scheduled task " + row["name"] + ". Nobody is watching right now, so decide things yourself, finish what you start, "
+            "and end with a short report: what you changed, how you checked it, what is next.)")
+    if row["chat_id"]:
+        # Continue the same thread: the user wakes up to one chat with every run's report in it.
+        chat = db.one_row("SELECT * FROM chats WHERE id = ? AND user_id = ?", (row["chat_id"], user["id"]))
+        if chat is None:
+            db.update("schedules", "id", row["id"], {"enabled": 0})
+            return ""
+        if runs.ACTIVE.get(chat["id"]):
+            return ""
+        project = db.one_row("SELECT * FROM projects WHERE id = ?", (chat["project_id"],)) if chat["project_id"] else None
+        run, message_id = runs.start(chat, user, project, row["prompt"] + note, {"scheduled": row["id"]})
+        run.unattended = True
+        run.grants = grants
+        return chat["id"]
     project = None
-    workspace_id = db.new_id("w")
+    workspace_id = row["workspace_id"] or db.new_id("w")
     project_id = None
     if row["project_id"]:
         project = db.one_row("SELECT * FROM projects WHERE id = ? AND user_id = ?", (row["project_id"], user["id"]))
@@ -202,10 +261,21 @@ def launch(row):
     created = db.now()
     db.insert("chats", {"id": chat_id, "user_id": user["id"], "project_id": project_id, "title": row["name"], "model": model["key"], "mode": "auto", "kind": row["kind"], "workspace_id": workspace_id, "created_at": created, "updated_at": created})
     chat = db.one_row("SELECT * FROM chats WHERE id = ?", (chat_id,))
-    text = row["prompt"] + "\n\n(This is a scheduled task. Nobody is watching right now, so decide things yourself and write a clear report at the end.)"
-    run, message_id = runs.start(chat, user, project, text, {"scheduled": row["id"]})
+    run, message_id = runs.start(chat, user, project, row["prompt"] + note, {"scheduled": row["id"]})
     run.unattended = True
+    run.grants = grants
     return chat_id
+
+
+def after_launch(row, chat_id):
+    values = {"last_run": db.now(), "next_run": next_time(row["every"], row["at_time"], row["tz_offset"], db.now(), row["interval_hours"])}
+    if chat_id:
+        values["last_chat"] = chat_id
+        if row["runs_left"] > 0:
+            values["runs_left"] = row["runs_left"] - 1
+            if values["runs_left"] == 0:
+                values["enabled"] = 0
+    db.update("schedules", "id", row["id"], values)
 
 
 async def loop():
@@ -219,10 +289,7 @@ async def loop():
                     chat_id = launch(row)
                 except Exception:
                     traceback.print_exc()
-                values = {"last_run": db.now(), "next_run": next_time(row["every"], row["at_time"], row["tz_offset"], db.now())}
-                if chat_id:
-                    values["last_chat"] = chat_id
-                db.update("schedules", "id", row["id"], values)
+                after_launch(row, chat_id)
         except Exception:
             traceback.print_exc()
 
@@ -233,7 +300,7 @@ async def run_now(schedule_id: str, request: Request):
     chat_id = launch(row)
     if chat_id == "":
         raise HTTPException(status_code=429, detail="Could not start now. Check your usage limit and that a model is set up.")
-    db.update("schedules", "id", schedule_id, {"last_run": db.now(), "last_chat": chat_id})
+    after_launch(row, chat_id)
     return {"chat_id": chat_id}
 
 

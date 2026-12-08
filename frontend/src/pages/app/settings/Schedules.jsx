@@ -8,6 +8,10 @@ import { Select, Switch } from "../../../dash/kit"
 
 const EVERY = [
   { value: "hourly", label: "Every hour" },
+  { value: "h2", label: "Every 2 hours" },
+  { value: "h3", label: "Every 3 hours" },
+  { value: "h6", label: "Every 6 hours" },
+  { value: "h12", label: "Every 12 hours" },
   { value: "daily", label: "Every day" },
   { value: "weekdays", label: "Weekdays" },
   { value: "weekly", label: "Every Monday" },
@@ -25,6 +29,7 @@ function when(item) {
 }
 
 function repeat(item) {
+  if (item.every === "interval") return "Every " + item.interval_hours + " hours" + (item.runs_left > 0 ? " · " + item.runs_left + " runs left" : "")
   const found = EVERY.find((entry) => entry.value === item.every)
   const text = found ? found.label : item.every
   return item.every === "hourly" ? text + " at :" + item.at_time.split(":")[1] : text + " at " + item.at_time
@@ -56,7 +61,8 @@ export default function Schedules() {
     event.preventDefault()
     setBusy(true)
     try {
-      await api.post("/api/schedules", { name, prompt, kind, every, at_time: at, project_id: project, model, tz_offset: -new Date().getTimezoneOffset() })
+      const hours = every.startsWith("h") && every !== "hourly" ? Number(every.slice(1)) : 0
+      await api.post("/api/schedules", { name, prompt, kind, every: hours ? "interval" : every, interval_hours: hours, at_time: at, project_id: project, model, tz_offset: -new Date().getTimezoneOffset() })
       setName("")
       setPrompt("")
       setOpen(false)
@@ -104,7 +110,7 @@ export default function Schedules() {
         <div className="fw-hrow">
           <div className="fw-grow">
             <h3>Schedules</h3>
-            <p className="fw-muted fw-small">Run a task on a timer without opening Forkwise: check a site every morning, summarise your inbox, open a weekly pull request. Each run becomes a normal chat you can read later. Scheduled runs never wait for approval, so they use only what you already allowed.</p>
+            <p className="fw-muted fw-small">Run a task on a timer without opening Forkwise: check a site every morning, summarise your inbox, open a weekly pull request. You can also ask in any chat, for example "improve this project every 3 hours tonight": those runs continue in that chat and folder. Scheduled runs never wait for approval, so they use only what you already allowed.</p>
           </div>
           {!open && <button className="fw-btn fw-btn-primary" onClick={() => setOpen(true)}><Plus size={14} />New schedule</button>}
         </div>
@@ -114,7 +120,7 @@ export default function Schedules() {
             <textarea className="fw-input fw-textarea" dir="auto" rows={4} placeholder="What should Forkwise do each time?" value={prompt} onChange={(e) => setPrompt(e.target.value)} />
             <div className="fw-form-grid">
               <Select value={every} onChange={setEvery} options={EVERY} />
-              <input className="fw-input" type="time" value={at} onChange={(e) => setAt(e.target.value)} />
+              {!(every.startsWith("h") && every !== "hourly") && <input className="fw-input" type="time" value={at} onChange={(e) => setAt(e.target.value)} />}
               <Select value={kind} onChange={setKind} options={KINDS} />
               <Select value={project} onChange={setProject} options={projectOptions} />
               <Select value={model} onChange={setModel} options={modelOptions} />
@@ -137,7 +143,8 @@ export default function Schedules() {
                 <strong dir="auto">{item.name}</strong>
                 <span>{repeat(item)} · {when(item)}{item.last_run ? " · last ran " + new Date(item.last_run * 1000).toLocaleString() : ""}</span>
               </div>
-              {item.last_chat && <Link to={"/app/c/" + item.last_chat} className="fw-btn fw-btn-ghost fw-btn-sm">Last run</Link>}
+              {item.grants && item.grants.length > 0 && <span className="fw-chip fw-small" title="What its unattended runs may do without asking">{item.grants.map((grant) => (grant === "github_branch" ? "may push a branch" : "may change your server")).join(" · ")}</span>}
+              {item.last_chat && <Link to={"/app/c/" + item.last_chat} className="fw-btn fw-btn-ghost fw-btn-sm">{item.chat_id ? "Open chat" : "Last run"}</Link>}
               <button className="fw-iconbtn" title="Run now" aria-label="Run now" onClick={() => runNow(item)}><Play size={14} /></button>
               <Switch checked={item.enabled} onChange={() => toggle(item)} label={item.enabled ? "Pause" : "Resume"} />
               <button className="fw-iconbtn" title="Delete" aria-label="Delete" onClick={() => remove(item)}><Trash2 size={14} /></button>

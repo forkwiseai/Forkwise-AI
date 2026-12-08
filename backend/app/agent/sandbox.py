@@ -269,9 +269,19 @@ def clean_env(wid):
     return env
 
 
+def hide_secrets(text, values):
+    """A secret the user stored (a server password, an API key) never shows up in what the agent or the chat sees,
+    even when a command prints it."""
+    for value in values:
+        if value and value in text:
+            text = text.replace(value, "***")
+    return text
+
+
 async def run(wid, command, timeout=120, on_output=None, limit=30000, extra_env=None):
     await ensure(wid)
     env, names = process_env(wid, extra_env)
+    hidden = sorted({str(env.get(name) or "") for name in names if len(str(env.get(name) or "")) >= 6}, key=len, reverse=True)
     argv, cwd = shell_argv(wid, command, env_names=names)
     process = await asyncio.create_subprocess_exec(
         *argv, cwd=cwd, env=env,
@@ -297,6 +307,7 @@ async def run(wid, command, timeout=120, on_output=None, limit=30000, extra_env=
         if not data:
             break
         piece = data.decode("utf-8", "replace")
+        piece = hide_secrets(piece, hidden)
         size = size + len(piece)
         chunks.append(piece)
         if on_output is not None:
@@ -313,7 +324,7 @@ async def run(wid, command, timeout=120, on_output=None, limit=30000, extra_env=
     except asyncio.TimeoutError:
         code = -1
     touch(wid)
-    output = "".join(chunks)
+    output = hide_secrets("".join(chunks), hidden)
     if len(output) > limit:
         half = limit // 2
         output = output[:half] + "\n\n[... " + str(len(output) - limit) + " characters cut ...]\n\n" + output[-half:]

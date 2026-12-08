@@ -127,10 +127,24 @@ def specs_for(user_id):
     return found
 
 
-def always_ask(name, args):
+DEFAULT_BRANCHES = ("", "main", "master", "trunk", "production", "prod", "release")
+
+
+def always_ask(name, args, grants=()):
+    """Actions that always wait for the person, even in auto mode. A schedule the person approved can carry a
+    grant that lets its unattended runs do a narrow part of this: push a work branch and open a pull request to
+    review, or change their server."""
     if name == "gmail" and args.get("action") == "send":
         return True
+    if name == "github" and args.get("action") in ["push", "create_pr"] and "github_branch" in grants:
+        branch = str(args.get("branch") or args.get("head") or "").strip().lower()
+        if branch not in DEFAULT_BRANCHES:
+            return False
     if name == "github" and args.get("action") in ["push", "publish", "create_repo", "create_pr", "create_issue", "comment", "api_post"]:
+        return True
+    if name == "server" and args.get("action") != "check":
+        return "server" not in grants
+    if name == "schedule" and args.get("action") in ("create", "resume"):
         return True
     if name == "google_api" and (args.get("method") or "GET").upper() != "GET":
         return True
