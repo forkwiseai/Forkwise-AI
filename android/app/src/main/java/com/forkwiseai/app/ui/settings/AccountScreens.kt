@@ -17,6 +17,8 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Delete
@@ -367,7 +369,7 @@ fun KeysScreen(onBack: () -> Unit) {
                 }
                 Field(models, { models = it }, stringResource(R.string.models_list))
                 if (preset.str("id") == "custom") Field(url, { url = it.trim() }, stringResource(R.string.base_url), keyboard = KeyboardType.Uri)
-                PrimaryButton(stringResource(R.string.save), Modifier.fillMaxWidth(), enabled = key.isNotBlank() && models.isNotBlank() && url.isNotBlank(), busy = busy) {
+                PrimaryButton(stringResource(R.string.save), Modifier.fillMaxWidth(), enabled = key.isNotBlank() && models.isNotBlank() && url.isNotBlank(), busy = busy, icon = Icons.Rounded.Check) {
                     busy = true
                     scope.launch {
                         val ok = attempt {
@@ -424,7 +426,7 @@ fun SecretsScreen(onBack: () -> Unit) {
                 Text(stringResource(R.string.secrets), style = MaterialTheme.typography.titleMedium)
                 Field(name, { name = it.uppercase().replace(Regex("[^A-Z0-9_]"), "_") }, stringResource(R.string.secret_name))
                 Field(value, { value = it }, stringResource(R.string.secret_value), secret = true, last = true)
-                PrimaryButton(stringResource(R.string.save), Modifier.fillMaxWidth(), enabled = name.isNotBlank() && value.isNotBlank()) {
+                PrimaryButton(stringResource(R.string.save), Modifier.fillMaxWidth(), enabled = name.isNotBlank() && value.isNotBlank(), icon = Icons.Rounded.Check) {
                     scope.launch { if (attempt { Api.post("/api/secrets", jsonOf("name" to name, "value" to value)) }) { adding = false; reload++ } }
                 }
             }
@@ -475,7 +477,7 @@ fun ConnectionsScreen(onBack: () -> Unit) {
             Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(stringResource(if (adding == "github") R.string.connect_github else R.string.connect_cloudflare), style = MaterialTheme.typography.titleMedium)
                 Field(token, { token = it.trim() }, stringResource(R.string.access_token), secret = true, last = true)
-                PrimaryButton(stringResource(R.string.connect), Modifier.fillMaxWidth(), enabled = token.isNotBlank(), busy = busy) {
+                PrimaryButton(stringResource(R.string.connect), Modifier.fillMaxWidth(), enabled = token.isNotBlank(), busy = busy, icon = Icons.Rounded.Link) {
                     busy = true
                     scope.launch {
                         val ok = attempt { Api.post("/api/connections/$adding", jsonOf("token" to token)) }

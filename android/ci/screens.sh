@@ -59,8 +59,17 @@ start
 shot "tablet-welcome"
 adb shell wm size reset; adb shell wm density reset
 
+# Signed in: the test build talks to the mock server, and every main screen is opened.
+adb uninstall $APP >/dev/null
+adb install -r forkwise-test.apk
+python3 android/ci/mock_api.py &
+sleep 2
+python3 android/ci/walk.py en light
+python3 android/ci/walk.py fa dark
+python3 android/ci/walk.py ar light
+
 adb logcat -d > shots/logcat.txt
-if grep -E "FATAL EXCEPTION|AndroidRuntime: Process: $APP" shots/logcat.txt; then
+if grep -qE "FATAL EXCEPTION" shots/logcat.txt; then
   grep -A40 "FATAL EXCEPTION" shots/logcat.txt | head -80
   echo "The app crashed."
   exit 1

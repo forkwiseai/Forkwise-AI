@@ -242,24 +242,25 @@ fun Pill(text: String, icon: ImageVector? = null, selected: Boolean = false, onC
 @Composable
 fun PrimaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, busy: Boolean = false, icon: ImageVector? = null, onClick: () -> Unit) {
     val tap = haptic()
+    val background = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest
+    val content = if (enabled) MaterialTheme.colorScheme.onPrimary else extra.subtle
     Box(
         modifier
             .height(52.dp)
             .clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.primary)
-            .alpha(if (enabled) 1f else 0.45f)
+            .background(background)
             .clickable(enabled = enabled && !busy) { tap(); onClick() },
         contentAlignment = Alignment.Center,
     ) {
         if (busy) {
-            CircularProgressIndicator(Modifier.size(20.dp), color = MaterialTheme.colorScheme.onPrimary, strokeWidth = 2.dp)
+            CircularProgressIndicator(Modifier.size(20.dp), color = content, strokeWidth = 2.dp)
         } else {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (icon != null) {
-                    Icon(icon, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(20.dp))
+                    Icon(icon, null, tint = content, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(10.dp))
                 }
-                Text(text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimary)
+                Text(text, style = MaterialTheme.typography.labelLarge, color = content)
             }
         }
     }

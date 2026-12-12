@@ -224,11 +224,11 @@ fun ProfileScreen(onBack: () -> Unit) {
                 }
             }
             Spacer(Modifier.height(28.dp))
-            Field(name, { name = it }, stringResource(R.string.name), last = true)
+            Field(name, { name = it }, stringResource(R.string.name), last = true, icon = Icons.Rounded.Person)
             Spacer(Modifier.height(12.dp))
-            Field(user?.email.orEmpty(), {}, stringResource(R.string.email))
+            Field(user?.email.orEmpty(), {}, stringResource(R.string.email), keyboard = androidx.compose.ui.text.input.KeyboardType.Email, enabled = false)
             Spacer(Modifier.height(24.dp))
-            PrimaryButton(stringResource(R.string.save), Modifier.fillMaxWidth(), enabled = name.isNotBlank() && name != user?.name, busy = busy) {
+            PrimaryButton(stringResource(R.string.save), Modifier.fillMaxWidth(), enabled = name.isNotBlank() && name != user?.name, busy = busy, icon = Icons.Rounded.Check) {
                 busy = true
                 scope.launch {
                     try {
@@ -258,7 +258,7 @@ fun PersonalizeScreen(onBack: () -> Unit) {
             Spacer(Modifier.height(16.dp))
             Field(text, { text = it.take(4000) }, stringResource(R.string.custom_instructions), singleLine = false, minLines = 6)
             Spacer(Modifier.height(20.dp))
-            PrimaryButton(stringResource(R.string.save), Modifier.fillMaxWidth(), busy = busy) {
+            PrimaryButton(stringResource(R.string.save), Modifier.fillMaxWidth(), busy = busy, icon = Icons.Rounded.Check) {
                 busy = true
                 scope.launch {
                     try {

@@ -33,6 +33,15 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.Login
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PersonAdd
+import androidx.compose.material.icons.rounded.Pin
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material.icons.rounded.AlternateEmail
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Visibility
@@ -215,7 +224,7 @@ private fun Welcome(google: Boolean, googleError: String, onGoogle: () -> Unit, 
         }
         Column(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 440.dp).fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp)) {
             if (google) {
-                PrimaryButton(stringResource(R.string.continue_google), Modifier.fillMaxWidth(), onClick = onGoogle)
+                PrimaryButton(stringResource(R.string.continue_google), Modifier.fillMaxWidth(), icon = Icons.AutoMirrored.Rounded.Login, onClick = onGoogle)
                 Spacer(Modifier.height(10.dp))
                 SecondaryButton(stringResource(R.string.continue_email), Modifier.fillMaxWidth(), icon = Icons.Rounded.AlternateEmail, onClick = onEmail)
             } else {
@@ -256,11 +265,23 @@ fun Field(
     supporting: String? = null,
     singleLine: Boolean = true,
     minLines: Int = 1,
+    icon: ImageVector? = null,
+    enabled: Boolean = true,
 ) {
     var visible by remember { mutableStateOf(false) }
+    // Every single-line field gets a leading icon, so forms look the same across the app.
+    val leading = icon ?: when {
+        secret -> Icons.Rounded.Lock
+        keyboard == KeyboardType.Email -> Icons.Rounded.AlternateEmail
+        keyboard == KeyboardType.NumberPassword -> Icons.Rounded.Pin
+        keyboard == KeyboardType.Uri -> Icons.Rounded.Link
+        else -> null
+    }
     OutlinedTextField(
         value = value,
         onValueChange = onChange,
+        enabled = enabled,
+        leadingIcon = leading?.let { { Icon(it, null, tint = extra.subtle) } },
         label = { Text(label) },
         singleLine = singleLine,
         minLines = minLines,
@@ -282,6 +303,10 @@ fun Field(
             unfocusedBorderColor = MaterialTheme.colorScheme.outline,
             focusedLabelColor = MaterialTheme.colorScheme.onSurface,
             cursorColor = MaterialTheme.colorScheme.onSurface,
+            disabledTextColor = extra.subtle,
+            disabledBorderColor = MaterialTheme.colorScheme.outlineVariant,
+            disabledLabelColor = extra.subtle,
+            disabledLeadingIconColor = extra.faint,
         ),
     )
 }
@@ -329,7 +354,7 @@ private fun SignIn(email: String, setEmail: (String) -> Unit, onBack: () -> Unit
         TextButton(onClick = onForgot, modifier = Modifier.padding(top = 4.dp)) { Text(stringResource(R.string.forgot_password), color = extra.subtle) }
         ErrorText(error)
         Spacer(Modifier.height(16.dp))
-        PrimaryButton(stringResource(R.string.sign_in), Modifier.fillMaxWidth(), enabled = email.isNotBlank() && password.isNotBlank(), busy = busy) { submit() }
+        PrimaryButton(stringResource(R.string.sign_in), Modifier.fillMaxWidth(), enabled = email.isNotBlank() && password.isNotBlank(), busy = busy, icon = Icons.AutoMirrored.Rounded.Login) { submit() }
         TextButton(onClick = onSignUp, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text(stringResource(R.string.no_account), color = MaterialTheme.colorScheme.onSurface) }
     }
 }
@@ -358,14 +383,14 @@ private fun SignUp(email: String, setEmail: (String) -> Unit, onBack: () -> Unit
     }
     Frame(onBack) {
         Heading(stringResource(R.string.sign_up), stringResource(R.string.welcome_text))
-        Field(name, { name = it }, stringResource(R.string.name))
+        Field(name, { name = it }, stringResource(R.string.name), icon = Icons.Rounded.Person)
         Spacer(Modifier.height(12.dp))
         Field(email, setEmail, stringResource(R.string.email), keyboard = KeyboardType.Email)
         Spacer(Modifier.height(12.dp))
         Field(password, { password = it }, stringResource(R.string.password), secret = true, last = true, onDone = { submit() }, supporting = stringResource(R.string.password_hint))
         ErrorText(error)
         Spacer(Modifier.height(16.dp))
-        PrimaryButton(stringResource(R.string.sign_up), Modifier.fillMaxWidth(), enabled = ready, busy = busy) { submit() }
+        PrimaryButton(stringResource(R.string.sign_up), Modifier.fillMaxWidth(), enabled = ready, busy = busy, icon = Icons.Rounded.PersonAdd) { submit() }
         Text(stringResource(R.string.terms_line), style = MaterialTheme.typography.bodySmall, color = extra.subtle, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 14.dp))
         TextButton(onClick = onSignIn, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) { Text(stringResource(R.string.have_account), color = MaterialTheme.colorScheme.onSurface) }
     }
@@ -420,7 +445,7 @@ private fun CodeStep(
         ErrorText(error)
         if (note.isNotBlank()) Text(note, color = extra.success, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 12.dp))
         Spacer(Modifier.height(16.dp))
-        PrimaryButton(stringResource(R.string.continue_), Modifier.fillMaxWidth(), enabled = code.isNotBlank(), busy = busy) { go() }
+        PrimaryButton(stringResource(R.string.continue_), Modifier.fillMaxWidth(), enabled = code.isNotBlank(), busy = busy, icon = Icons.AutoMirrored.Rounded.ArrowForward) { go() }
         if (resend != null) {
             TextButton(
                 onClick = { scope.launch { runCatching { resend() }.onSuccess { note = sent }.onFailure { error = it.message ?: "" } } },
@@ -442,7 +467,7 @@ private fun Forgot(email: String, setEmail: (String) -> Unit, onBack: () -> Unit
         ErrorText(error)
         if (done) Text(stringResource(R.string.reset_sent), color = extra.success, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 12.dp))
         Spacer(Modifier.height(16.dp))
-        PrimaryButton(stringResource(R.string.send_link), Modifier.fillMaxWidth(), enabled = email.contains("@") && !done, busy = busy) {
+        PrimaryButton(stringResource(R.string.send_link), Modifier.fillMaxWidth(), enabled = email.contains("@") && !done, busy = busy, icon = Icons.AutoMirrored.Rounded.Send) {
             busy = true; error = ""
             scope.launch {
                 try {

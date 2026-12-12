@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Delete
@@ -137,7 +138,7 @@ fun ProjectsScreen(onBack: () -> Unit, go: (String) -> Unit) {
                 Field(name, { name = it }, stringResource(R.string.project_name))
                 Field(description, { description = it }, stringResource(R.string.project_description))
                 Field(instructions, { instructions = it }, stringResource(R.string.project_instructions), singleLine = false, minLines = 3)
-                PrimaryButton(stringResource(R.string.save), Modifier.fillMaxWidth(), enabled = name.isNotBlank()) {
+                PrimaryButton(stringResource(R.string.save), Modifier.fillMaxWidth(), enabled = name.isNotBlank(), icon = Icons.Rounded.Check) {
                     scope.launch {
                         if (attempt { Api.post("/api/projects", jsonOf("name" to name.trim(), "description" to description.trim(), "instructions" to instructions.trim())) }) {
                             adding = false
@@ -256,7 +257,7 @@ fun SkillsScreen(onBack: () -> Unit) {
                 Field(name, { name = it.lowercase().replace(' ', '-').filter { char -> char.isLetterOrDigit() || char == '-' } }, stringResource(R.string.skill_name))
                 Field(description, { description = it }, stringResource(R.string.skill_description))
                 Field(body, { body = it }, stringResource(R.string.skill_body), singleLine = false, minLines = 5)
-                PrimaryButton(stringResource(R.string.save), Modifier.fillMaxWidth(), enabled = name.isNotBlank() && description.isNotBlank() && body.isNotBlank()) {
+                PrimaryButton(stringResource(R.string.save), Modifier.fillMaxWidth(), enabled = name.isNotBlank() && description.isNotBlank() && body.isNotBlank(), icon = Icons.Rounded.Check) {
                     scope.launch {
                         if (attempt { Api.post("/api/skills", jsonOf("name" to name, "description" to description.trim(), "body" to body.trim())) }) {
                             adding = false
@@ -375,7 +376,7 @@ fun AutomationsScreen(onBack: () -> Unit) {
                     Pill(stringResource(R.string.every_week), selected = every == "weekly") { every = "weekly" }
                 }
                 if (every != "hours") Field(time, { time = it.filter { char -> char.isDigit() || char == ':' }.take(5) }, stringResource(R.string.at_time))
-                PrimaryButton(stringResource(R.string.save), Modifier.fillMaxWidth(), enabled = prompt.isNotBlank()) {
+                PrimaryButton(stringResource(R.string.save), Modifier.fillMaxWidth(), enabled = prompt.isNotBlank(), icon = Icons.Rounded.Check) {
                     val offset = java.util.TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60000
                     scope.launch {
                         val body = jsonOf(
