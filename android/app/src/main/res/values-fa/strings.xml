@@ -322,4 +322,13 @@
     <string name="skills_pick_hint">تا ۵ مهارت انتخاب کنید. فورک‌وایز در این پیام از آن‌ها پیروی می‌کند.</string>
     <string name="store_myket">مایکت</string>
     <string name="store_bazaar">کافه‌بازار</string>
+    <string name="sources">منابع</string>
+    <string name="live_preview">پیش‌نمایش زنده</string>
+    <string name="google_failed">ورود با گوگل کامل نشد. دوباره امتحان کنید یا با ایمیل ادامه دهید.</string>
+    <string name="feature_build_title">چیزهای واقعی می‌سازد</string>
+    <string name="feature_build_text">اپ، سایت، بازی و ویدیو، که پیش از دیدن شما آزمایش شده‌اند.</string>
+    <string name="feature_web_title">وب را برای‌تان می‌خواند</string>
+    <string name="feature_web_text">جستجو می‌کند، صفحه‌ها را باز می‌کند و همهٔ منابع را نشان می‌دهد.</string>
+    <string name="feature_voice_title">با آن حرف بزنید</string>
+    <string name="feature_voice_text">یک گفتگوی واقعی: حرف بزنید، وسط حرفش بپرید و جواب را بشنوید.</string>
 </resources>

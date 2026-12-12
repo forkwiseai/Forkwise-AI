@@ -67,6 +67,7 @@ import com.forkwiseai.app.data.list
 import com.forkwiseai.app.data.str
 import com.forkwiseai.app.ui.Toasts
 import com.forkwiseai.app.ui.auth.Field
+import com.forkwiseai.app.ui.components.BusyTextButton
 import com.forkwiseai.app.ui.components.Centered
 import com.forkwiseai.app.ui.components.Empty
 import com.forkwiseai.app.ui.components.Group
@@ -166,9 +167,9 @@ fun SecurityScreen(onBack: () -> Unit) {
                 }
             },
             confirmButton = {
-                TextButton(enabled = next.length >= 8, onClick = {
-                    scope.launch { if (attempt { Api.post("/api/auth/password", jsonOf("current" to current, "password" to next)) }) { password = false; Toasts.show(done) } }
-                }) { Text(stringResource(R.string.save)) }
+                BusyTextButton(stringResource(R.string.save), enabled = next.length >= 8) {
+                    if (attempt { Api.post("/api/auth/password", jsonOf("current" to current, "password" to next)) }) { password = false; Toasts.show(done) }
+                }
             },
             dismissButton = { TextButton(onClick = { password = false }) { Text(stringResource(R.string.cancel)) } },
         )
@@ -191,16 +192,14 @@ fun SecurityScreen(onBack: () -> Unit) {
                 }
             },
             confirmButton = {
-                TextButton(enabled = code.length == 6, onClick = {
-                    scope.launch {
-                        attempt {
-                            val reply = Api.post("/api/auth/2fa/enable", jsonOf("code" to code))
-                            backup = reply["backup_codes"].arr().map { (it as JsonPrimitive).content }
-                            setup = null
-                            reload++
-                        }
+                BusyTextButton(stringResource(R.string.turn_on), enabled = code.length == 6) {
+                    attempt {
+                        val reply = Api.post("/api/auth/2fa/enable", jsonOf("code" to code))
+                        backup = reply["backup_codes"].arr().map { (it as JsonPrimitive).content }
+                        setup = null
+                        reload++
                     }
-                }) { Text(stringResource(R.string.turn_on)) }
+                }
             },
             dismissButton = { TextButton(onClick = { setup = null }) { Text(stringResource(R.string.cancel)) } },
         )
@@ -231,9 +230,9 @@ fun SecurityScreen(onBack: () -> Unit) {
                 }
             },
             confirmButton = {
-                TextButton(enabled = code.isNotBlank(), onClick = {
-                    scope.launch { if (attempt { Api.post("/api/auth/2fa/disable", jsonOf("code" to code, "password" to secret)) }) { disabling = false; reload++ } }
-                }) { Text(stringResource(R.string.turn_off), color = extra.danger) }
+                BusyTextButton(stringResource(R.string.turn_off), color = extra.danger, enabled = code.isNotBlank()) {
+                    if (attempt { Api.post("/api/auth/2fa/disable", jsonOf("code" to code, "password" to secret)) }) { disabling = false; reload++ }
+                }
             },
             dismissButton = { TextButton(onClick = { disabling = false }) { Text(stringResource(R.string.cancel)) } },
         )
@@ -251,8 +250,8 @@ fun SecurityScreen(onBack: () -> Unit) {
                     Text(stringResource(R.string.delete_account_text), style = MaterialTheme.typography.bodyMedium)
                     Field(secret, { secret = it }, stringResource(R.string.password), secret = true)
                     run {
-                        TextButton(onClick = { scope.launch { if (attempt { Api.post("/api/auth/code", jsonOf("purpose" to "delete")) }) sent = true } }) {
-                            Text(stringResource(if (sent) R.string.code_sent else R.string.send_code))
+                        BusyTextButton(stringResource(if (sent) R.string.code_sent else R.string.send_code)) {
+                            if (attempt { Api.post("/api/auth/code", jsonOf("purpose" to "delete")) }) sent = true
                         }
                         Field(code, { code = it.filter(Char::isDigit).take(6) }, stringResource(R.string.code), keyboard = KeyboardType.NumberPassword)
                     }
@@ -260,14 +259,12 @@ fun SecurityScreen(onBack: () -> Unit) {
                 }
             },
             confirmButton = {
-                TextButton(enabled = confirm.trim().equals("DELETE", true), onClick = {
-                    scope.launch {
-                        if (attempt { Api.post("/api/auth/delete", jsonOf("password" to secret, "code" to code, "confirm" to "DELETE")) }) {
-                            deleting = false
-                            Account.signOut()
-                        }
+                BusyTextButton(stringResource(R.string.delete), color = extra.danger, enabled = confirm.trim().equals("DELETE", true)) {
+                    if (attempt { Api.post("/api/auth/delete", jsonOf("password" to secret, "code" to code, "confirm" to "DELETE")) }) {
+                        deleting = false
+                        Account.signOut()
                     }
-                }) { Text(stringResource(R.string.delete), color = extra.danger) }
+                }
             },
             dismissButton = { TextButton(onClick = { deleting = false }) { Text(stringResource(R.string.cancel)) } },
         )

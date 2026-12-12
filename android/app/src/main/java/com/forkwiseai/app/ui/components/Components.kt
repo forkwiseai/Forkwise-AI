@@ -44,6 +44,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -261,11 +266,14 @@ fun Empty(icon: ImageVector, text: String, action: String? = null, onAction: (()
 @Composable
 fun Pill(text: String, icon: ImageVector? = null, selected: Boolean = false, onClick: () -> Unit) {
     val tap = haptic()
+    val source = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val background by androidx.compose.animation.animateColorAsState(if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh, label = "pill")
     Row(
         Modifier
+            .pressScale(source)
             .clip(RoundedCornerShape(50))
-            .background(if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh)
-            .clickable { tap(); onClick() }
+            .background(background)
+            .clickable(interactionSource = source, indication = androidx.compose.material3.ripple()) { tap(); onClick() }
             .padding(horizontal = 14.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -279,14 +287,16 @@ fun Pill(text: String, icon: ImageVector? = null, selected: Boolean = false, onC
 @Composable
 fun PrimaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, busy: Boolean = false, icon: ImageVector? = null, leading: (@Composable (Color) -> Unit)? = null, onClick: () -> Unit) {
     val tap = haptic()
-    val background = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest
+    val background by androidx.compose.animation.animateColorAsState(if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest, label = "bg")
     val content = if (enabled) MaterialTheme.colorScheme.onPrimary else extra.subtle
+    val source = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Box(
         modifier
+            .pressScale(source)
             .height(52.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(background)
-            .clickable(enabled = enabled && !busy) { tap(); onClick() },
+            .clickable(interactionSource = source, indication = androidx.compose.material3.ripple(), enabled = enabled && !busy) { tap(); onClick() },
         contentAlignment = Alignment.Center,
     ) {
         if (busy) {
@@ -309,12 +319,14 @@ fun PrimaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolean 
 @Composable
 fun SecondaryButton(text: String, modifier: Modifier = Modifier, icon: ImageVector? = null, painter: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
     val tap = haptic()
+    val source = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Box(
         modifier
+            .pressScale(source)
             .height(52.dp)
             .clip(RoundedCornerShape(16.dp))
             .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(16.dp))
-            .clickable { tap(); onClick() },
+            .clickable(interactionSource = source, indication = androidx.compose.material3.ripple()) { tap(); onClick() },
         contentAlignment = Alignment.Center,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -355,4 +367,51 @@ fun Badge(text: String, color: Color) {
         color = color,
         modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(color.copy(alpha = 0.14f)).padding(horizontal = 7.dp, vertical = 2.dp),
     )
+}
+
+/** Shrinks a little while pressed, like a real button under a finger. */
+fun Modifier.pressScale(source: androidx.compose.foundation.interaction.MutableInteractionSource): Modifier = composed {
+    val pressed by source.collectIsPressedAsState()
+    val scale by androidx.compose.animation.core.animateFloatAsState(if (pressed) 0.96f else 1f, androidx.compose.animation.core.spring(stiffness = 900f), label = "press")
+    this.graphicsLayer { scaleX = scale; scaleY = scale }
+}
+
+/** Text with a light sweeping through it: shows that something is being worked on. */
+@OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
+@Composable
+fun ShimmerText(text: String, style: androidx.compose.ui.text.TextStyle, modifier: Modifier = Modifier, color: Color = extra.subtle) {
+    val transition = rememberInfiniteTransition(label = "shimmer")
+    val shift by transition.animateFloat(-300f, 900f, infiniteRepeatable(tween(1600)), label = "shift")
+    val brush = androidx.compose.ui.graphics.Brush.linearGradient(
+        listOf(color, MaterialTheme.colorScheme.onSurface, color),
+        start = androidx.compose.ui.geometry.Offset(shift, 0f),
+        end = androidx.compose.ui.geometry.Offset(shift + 300f, 0f),
+    )
+    Text(text, style = style.copy(brush = brush), modifier = modifier, maxLines = 1, overflow = TextOverflow.Ellipsis)
+}
+
+/** A text button that shows a spinner while its work runs, so a slow request never looks frozen. */
+@Composable
+fun BusyTextButton(text: String, color: Color = MaterialTheme.colorScheme.primary, enabled: Boolean = true, onClick: suspend () -> Unit) {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var busy by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    androidx.compose.material3.TextButton(
+        enabled = enabled && !busy,
+        onClick = { busy = true; scope.launch { try { onClick() } finally { busy = false } } },
+    ) {
+        if (busy) {
+            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = color)
+            Spacer(Modifier.width(8.dp))
+        }
+        Text(text, color = if (enabled) color else extra.faint)
+    }
+}
+
+/** A site's icon, as browsers show it; the first letter of the site when there is none. */
+@Composable
+fun SiteIcon(host: String, size: Dp = 18.dp) {
+    Box(Modifier.size(size).clip(RoundedCornerShape(size * 0.28f)).background(MaterialTheme.colorScheme.surfaceContainerHighest), contentAlignment = Alignment.Center) {
+        Text(host.removePrefix("www.").take(1).uppercase(), style = MaterialTheme.typography.labelSmall, color = extra.subtle)
+        AsyncImage(model = "https://www.google.com/s2/favicons?sz=64&domain=" + host, contentDescription = null, modifier = Modifier.size(size))
+    }
 }

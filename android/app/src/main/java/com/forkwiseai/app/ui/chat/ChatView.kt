@@ -3,6 +3,13 @@ package com.forkwiseai.app.ui.chat
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -102,7 +109,7 @@ sealed class Part {
     data class Steps(val calls: List<StepCall>) : Part()
 }
 
-data class StepCall(val id: String, val name: String, val args: JsonObject, val output: String, val failed: Boolean, val running: Boolean)
+data class StepCall(val id: String, val name: String, val args: JsonObject, val output: String, val failed: Boolean, val running: Boolean, val meta: JsonObject = JsonObject(emptyMap()))
 
 fun buildTurns(messages: List<Message>): List<Turn> {
     val outputs = messages.filter { it.role == "tool" }.associateBy { it.callId }
@@ -123,7 +130,7 @@ fun buildTurns(messages: List<Message>): List<Turn> {
                 if (message.calls.isNotEmpty()) {
                     val calls = message.calls.map { call ->
                         val out = outputs[call.id]
-                        StepCall(call.id, call.name, call.args, out?.content.orEmpty(), out?.meta?.bool("error") == true, out == null)
+                        StepCall(call.id, call.name, call.args, out?.content.orEmpty(), out != null && (out.meta["ok"]?.let { !out.meta.bool("ok") } ?: false), out == null, out?.meta ?: JsonObject(emptyMap()))
                     }
                     val last = parts.lastOrNull()
                     if (last is Part.Steps) parts[parts.size - 1] = Part.Steps(last.calls + calls) else parts.add(Part.Steps(calls))
@@ -237,33 +244,196 @@ private fun stepHue(name: String): com.forkwiseai.app.ui.components.Hue = when (
     else -> com.forkwiseai.app.ui.components.Hue.Amber
 }
 
+private enum class Kind { Read, Write, Run, Web, Media, Other }
+
+private fun kindOf(name: String) = when (name) {
+    "read_file", "list_dir", "glob", "grep", "code" -> Kind.Read
+    "write_file", "edit_file", "multi_edit" -> Kind.Write
+    "bash", "job_output", "kill_job", "monitor" -> Kind.Run
+    "web_search", "research", "fetch_url", "web_fetch", "read_url", "browser", "screenshot" -> Kind.Web
+    "generate_image", "image", "make_video", "video", "motion" -> Kind.Media
+    else -> Kind.Other
+}
+
+/** The sites a search step read, from its sources or its address. */
+fun sitesOf(call: StepCall): List<Pair<String, String>> {
+    val sources = call.meta.list("sources").mapNotNull { item ->
+        val url = item.str("url")
+        val host = runCatching { android.net.Uri.parse(url).host }.getOrNull()?.removePrefix("www.")
+        if (host.isNullOrBlank() || local(host)) null else host to url
+    }
+    if (sources.isNotEmpty()) return sources
+    val url = call.args.str("url")
+    val host = runCatching { android.net.Uri.parse(url).host }.getOrNull()?.removePrefix("www.")
+    return if (host.isNullOrBlank() || local(host)) emptyList() else listOf(host to url)
+}
+
+private fun local(host: String) = host == "localhost" || host.startsWith("127.") || host.startsWith("10.") || host.startsWith("192.168.") || host.startsWith("preview")
+
 /**
- * What Forkwise did, as a timeline: one dot per step, joined by a thin line.
- * Folded it shows the last three steps; the header opens the whole list.
+ * What Forkwise did, folded into one line: a count for each kind of work and the icons of the sites it read.
+ * A long project stays short; a tap opens the full timeline.
  */
 @Composable
 fun StepsView(calls: List<StepCall>, live: Boolean) {
     var open by rememberSaveable { mutableStateOf(false) }
-    val shown = if (open || calls.size <= 3) calls else calls.takeLast(3)
+    val running = calls.lastOrNull { it.running }
     val failed = calls.count { it.failed }
-    Column(Modifier.fillMaxWidth().animateContentSize(tween(220))) {
-        if (calls.size > 1) {
-            Row(
-                Modifier.clip(RoundedCornerShape(10.dp)).clickable { open = !open }.padding(vertical = 6.dp, horizontal = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(stringResource(R.string.steps, calls.size), style = MaterialTheme.typography.labelLarge, color = extra.subtle)
-                if (failed > 0) {
-                    Spacer(Modifier.width(8.dp))
-                    com.forkwiseai.app.ui.components.Badge(failed.toString(), extra.danger)
+    val counts = calls.groupingBy { kindOf(it.name) }.eachCount()
+    val sites = calls.flatMap { sitesOf(it) }.distinctBy { it.first }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .animateContentSize(spring(stiffness = 500f)),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().clickable { open = !open }.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (running != null && live) {
+                Box(Modifier.size(26.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = stepHue(running.name).color())
                 }
-                if (calls.size > 3) Icon(Icons.Rounded.ExpandMore, null, tint = extra.faint, modifier = Modifier.size(18.dp).rotate(if (open) 180f else 0f))
+                Spacer(Modifier.width(10.dp))
+                val info = describe(running.name, running.args)
+                com.forkwiseai.app.ui.components.ShimmerText(
+                    (info.verb + " " + info.target.replace('\n', ' ')).trim(),
+                    MaterialTheme.typography.bodyMedium,
+                    Modifier.weight(1f),
+                )
+            } else {
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(Kind.Write to Icons.Rounded.EditNote, Kind.Run to Icons.Rounded.Terminal, Kind.Web to Icons.Rounded.Language, Kind.Read to Icons.Rounded.Description, Kind.Media to Icons.Rounded.Image)
+                        .forEach { (kind, icon) ->
+                            val count = counts[kind] ?: 0
+                            if (count > 0) CountChip(icon, count, when (kind) {
+                                Kind.Write -> com.forkwiseai.app.ui.components.Hue.Green
+                                Kind.Run -> com.forkwiseai.app.ui.components.Hue.Slate
+                                Kind.Web -> com.forkwiseai.app.ui.components.Hue.Teal
+                                Kind.Read -> com.forkwiseai.app.ui.components.Hue.Blue
+                                else -> com.forkwiseai.app.ui.components.Hue.Pink
+                            })
+                        }
+                    if (failed > 0) CountChip(Icons.Rounded.ErrorOutline, failed, com.forkwiseai.app.ui.components.Hue.Red)
+                }
+            }
+            if (sites.isNotEmpty()) {
+                Spacer(Modifier.width(8.dp))
+                SiteStack(sites.map { it.first })
+            }
+            Spacer(Modifier.width(6.dp))
+            Text(stringResource(R.string.steps, calls.size), style = MaterialTheme.typography.labelMedium, color = extra.subtle)
+            Icon(Icons.Rounded.ExpandMore, null, tint = extra.faint, modifier = Modifier.size(18.dp).rotate(animateFloatAsState(if (open) 180f else 0f, label = "turn").value))
+        }
+        if (open) {
+            Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp)) {
+                calls.forEachIndexed { index, call -> StepRow(call, live, last = index == calls.lastIndex) }
             }
         }
-        if (!open && calls.size > 3) {
-            Text("⋮", color = extra.faint, modifier = Modifier.padding(start = 10.dp))
+    }
+}
+
+@Composable
+private fun CountChip(icon: androidx.compose.ui.graphics.vector.ImageVector, count: Int, hue: com.forkwiseai.app.ui.components.Hue) {
+    val color = hue.color()
+    Row(
+        Modifier.clip(RoundedCornerShape(50)).background(color.copy(alpha = if (extra.dark) 0.18f else 0.11f)).padding(horizontal = 7.dp, vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, tint = color, modifier = Modifier.size(13.dp))
+        Spacer(Modifier.width(3.dp))
+        Text(count.toString(), style = MaterialTheme.typography.labelSmall, color = color)
+    }
+}
+
+/** Up to four site icons, overlapping like avatars. */
+@Composable
+fun SiteStack(hosts: List<String>) {
+    Box {
+        hosts.take(4).forEachIndexed { index, host ->
+            Box(
+                Modifier.padding(start = (index * 12).dp).size(20.dp).clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow).padding(1.5.dp),
+            ) { com.forkwiseai.app.ui.components.SiteIcon(host, 17.dp) }
         }
-        shown.forEachIndexed { index, call -> StepRow(call, live, last = index == shown.lastIndex) }
+    }
+}
+
+/** The pages Forkwise read for this answer, as tappable chips with each site's icon. */
+@Composable
+fun SourcesRow(sites: List<Pair<String, String>>) {
+    if (sites.isEmpty()) return
+    val context = androidx.compose.ui.platform.LocalContext.current
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(R.string.sources), style = MaterialTheme.typography.labelLarge, color = extra.subtle)
+        androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(sites.size) { index ->
+                val (host, url) = sites[index]
+                Row(
+                    Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                        .clickable { runCatching { androidx.browser.customtabs.CustomTabsIntent.Builder().build().launchUrl(context, android.net.Uri.parse(url)) } }
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    com.forkwiseai.app.ui.components.SiteIcon(host, 18.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Text(host, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+/** Pictures made in this turn (images, screenshots), large enough to see; a tap opens them full screen. */
+@Composable
+fun MediaStrip(paths: List<String>, workspace: String) {
+    if (paths.isEmpty() || workspace.isBlank()) return
+    var shown by remember { mutableStateOf<String?>(null) }
+    androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(paths.size) { index ->
+            AsyncImage(
+                model = Api.rawUrl(workspace, paths[index]),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.size(width = 220.dp, height = 150.dp).clip(RoundedCornerShape(16.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh).clickable { shown = paths[index] },
+            )
+        }
+    }
+    shown?.let { path ->
+        androidx.compose.ui.window.Dialog(onDismissRequest = { shown = null }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black).clickable { shown = null }, contentAlignment = Alignment.Center) {
+                AsyncImage(model = Api.rawUrl(workspace, path), contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxWidth())
+            }
+        }
+    }
+}
+
+/** The live preview of what Forkwise built, as a card instead of a bare link. */
+@Composable
+fun PreviewCard(url: String) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val host = runCatching { android.net.Uri.parse(url).host }.getOrNull().orEmpty()
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp))
+            .clickable { runCatching { androidx.browser.customtabs.CustomTabsIntent.Builder().build().launchUrl(context, android.net.Uri.parse(url)) } }
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        com.forkwiseai.app.ui.components.IconTile(Icons.Rounded.Language, com.forkwiseai.app.ui.components.Hue.Teal, 40.dp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.live_preview), style = MaterialTheme.typography.titleSmall)
+            Text(host, style = MaterialTheme.typography.bodySmall, color = extra.subtle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Icon(Icons.Rounded.ExpandMore, null, tint = extra.subtle, modifier = Modifier.rotate(-90f))
     }
 }
 
@@ -306,6 +476,19 @@ private fun StepRow(call: StepCall, live: Boolean, last: Boolean) {
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
+                val added = call.meta.long("added", -1)
+                val removed = call.meta.long("removed", -1)
+                if (added >= 0 || removed >= 0) {
+                    Text("+" + maxOf(added, 0), style = MaterialTheme.typography.labelSmall, color = extra.success)
+                    Spacer(Modifier.width(4.dp))
+                    Text("−" + maxOf(removed, 0), style = MaterialTheme.typography.labelSmall, color = extra.danger)
+                    Spacer(Modifier.width(6.dp))
+                }
+                val sites = sitesOf(call)
+                if (sites.isNotEmpty()) {
+                    SiteStack(sites.map { it.first })
+                    Spacer(Modifier.width(6.dp))
+                }
                 if (call.output.isNotBlank()) Icon(Icons.Rounded.ExpandMore, null, tint = extra.faint, modifier = Modifier.size(16.dp).rotate(if (open) 180f else 0f))
             }
             AnimatedVisibility(open, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
@@ -476,17 +659,12 @@ fun LiveTurn(live: com.forkwiseai.app.data.Live, respond: (String, Any?) -> Unit
         if (live.reasoning.isNotBlank() && live.text.isBlank()) ThoughtView(live.reasoning, live = true)
         val tools = live.tools.values.filter { it.running }
         if (tools.isNotEmpty()) StepsView(tools.map { StepCall(it.id, it.name, it.args, it.output, false, true) }, live = true)
+        else if (live.text.isBlank() && live.reasoning.isBlank() && live.waiting.isEmpty()) {
+            com.forkwiseai.app.ui.components.ShimmerText(stringResource(R.string.voice_thinking), MaterialTheme.typography.bodyMedium, Modifier.padding(vertical = 6.dp))
+        }
         if (live.text.isNotBlank()) Markdown(live.text)
         live.waiting.values.forEach { WaitingCard(it, respond) }
-        if (live.waiting.isEmpty() && tools.isEmpty() && live.text.isBlank()) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 8.dp)) {
-                Box(Modifier.size(8.dp).clip(CircleShape).background(extra.accent))
-                Spacer(Modifier.width(10.dp))
-                Breathing(color = extra.subtle)
-            }
-        }
+
     }
 }
 
-@Suppress("unused")
-private fun LiveTool.asCall() = StepCall(id, name, args, output, false, running)

@@ -85,6 +85,7 @@ import com.forkwiseai.app.data.bool
 import com.forkwiseai.app.data.list
 import com.forkwiseai.app.ui.Toasts
 import com.forkwiseai.app.ui.components.haptic
+import com.forkwiseai.app.ui.components.pressScale
 import com.forkwiseai.app.ui.theme.extra
 import java.io.File
 import java.util.Locale
@@ -326,7 +327,12 @@ fun RoundButton(icon: ImageVector, label: String, onClick: () -> Unit) {
 
 @Composable
 fun FilledRound(icon: ImageVector, label: String, onClick: () -> Unit) {
-    Box(Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    Box(
+        Modifier.pressScale(source).size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary)
+            .clickable(interactionSource = source, indication = androidx.compose.material3.ripple(), onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
         Icon(icon, label, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(21.dp))
     }
 }

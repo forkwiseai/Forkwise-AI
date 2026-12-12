@@ -9,6 +9,7 @@ sealed class Arrival {
     data object Voice : Arrival()
     data class Shared(val text: String, val file: Uri?) : Arrival()
     data class GoogleCode(val code: String) : Arrival()
+    data class GoogleError(val reason: String) : Arrival()
     data class OpenChat(val id: String) : Arrival()
 }
 
@@ -21,7 +22,7 @@ object Incoming {
         _next.value = when (uri.host) {
             "new" -> Arrival.NewChat
             "voice" -> Arrival.Voice
-            "auth" -> uri.getQueryParameter("code")?.let { Arrival.GoogleCode(it) }
+            "auth" -> uri.getQueryParameter("code")?.let { Arrival.GoogleCode(it) } ?: Arrival.GoogleError(uri.getQueryParameter("error").orEmpty())
             "chat" -> uri.lastPathSegment?.let { Arrival.OpenChat(it) }
             else -> null
         }

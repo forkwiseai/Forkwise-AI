@@ -347,4 +347,13 @@
     <string name="skills_pick_hint">Pick up to 5. Forkwise follows them for this message.</string>
     <string name="store_myket">Myket</string>
     <string name="store_bazaar">Cafe Bazaar</string>
+    <string name="sources">Sources</string>
+    <string name="live_preview">Live preview</string>
+    <string name="google_failed">Google sign-in didn\'t finish. Try again, or continue with email.</string>
+    <string name="feature_build_title">Builds real things</string>
+    <string name="feature_build_text">Apps, sites, games and videos, tested before you see them.</string>
+    <string name="feature_web_title">Reads the web for you</string>
+    <string name="feature_web_text">Searches, opens the pages and shows you every source.</string>
+    <string name="feature_voice_title">Talk to it</string>
+    <string name="feature_voice_text">A real conversation: speak, interrupt, and get answers out loud.</string>
 </resources>

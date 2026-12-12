@@ -322,4 +322,13 @@
     <string name="skills_pick_hint">اختر حتى 5. يتبعها Forkwise في هذه الرسالة.</string>
     <string name="store_myket">مايكت</string>
     <string name="store_bazaar">كافه بازار</string>
+    <string name="sources">المصادر</string>
+    <string name="live_preview">معاينة مباشرة</string>
+    <string name="google_failed">لم يكتمل تسجيل الدخول عبر Google. حاول مجددًا أو تابع بالبريد.</string>
+    <string name="feature_build_title">يبني أشياء حقيقية</string>
+    <string name="feature_build_text">تطبيقات ومواقع وألعاب وفيديوهات، مُختبرة قبل أن تراها.</string>
+    <string name="feature_web_title">يقرأ الويب نيابةً عنك</string>
+    <string name="feature_web_text">يبحث ويفتح الصفحات ويعرض لك كل مصدر.</string>
+    <string name="feature_voice_title">تحدّث معه</string>
+    <string name="feature_voice_text">محادثة حقيقية: تكلّم وقاطعه واسمع الإجابات.</string>
 </resources>

@@ -63,6 +63,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -114,6 +115,15 @@ fun HomeScreen(startChat: String, startProject: String, go: (String) -> Unit, op
     var pending by remember { mutableStateOf<Draft?>(null) }
     var prefill by remember { mutableStateOf(Draft("", emptyList())) }
     val tap = haptic()
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    // Opening the menu puts the composer away, keyboard and all.
+    LaunchedEffect(drawer.targetValue) {
+        if (drawer.targetValue == DrawerValue.Open) {
+            focus.clearFocus(force = true)
+            keyboard?.hide()
+        }
+    }
 
     val incoming by Incoming.next.collectAsStateWithLifecycle()
     LaunchedEffect(incoming) {
@@ -315,16 +325,26 @@ private fun Welcome(modifier: Modifier, onSuggestion: (String) -> Unit) {
         Suggestion(Icons.Rounded.SportsEsports, R.string.suggest_game, R.string.suggest_game_prompt, Hue.Orange),
         Suggestion(Icons.Rounded.Schedule, R.string.suggest_automate, R.string.suggest_automate_prompt, Hue.Green),
     )
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { shown = true }
     Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Column(Modifier.widthIn(max = ReadableWidth).padding(horizontal = 24.dp)) {
+            com.forkwiseai.app.ui.components.BrandOrb(Modifier.size(64.dp))
+            Spacer(Modifier.height(20.dp))
             Text(greeting, style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.SemiBold))
             Spacer(Modifier.height(8.dp))
             Text(stringResource(R.string.home_subtitle), style = MaterialTheme.typography.bodyLarge, color = extra.subtle)
             Spacer(Modifier.height(28.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                suggestions.forEach { item ->
+                suggestions.forEachIndexed { index, item ->
+                    val appear by androidx.compose.animation.core.animateFloatAsState(
+                        if (shown) 1f else 0f,
+                        androidx.compose.animation.core.tween(420, delayMillis = 80 + index * 70, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+                        label = "chip",
+                    )
                     Row(
                         Modifier
+                            .graphicsLayer { alpha = appear; translationY = (1f - appear) * 24f }
                             .clip(RoundedCornerShape(50))
                             .background(MaterialTheme.colorScheme.surfaceContainerLow)
                             .clickable { onSuggestion(context.getString(item.prompt)) }

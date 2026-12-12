@@ -1,10 +1,11 @@
 import hashlib
+import html
 import secrets
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 import bcrypt
 import httpx
 from fastapi import HTTPException, Request
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel
 from app.routes import avatar
 from app import db, config, notify
@@ -37,8 +38,25 @@ def providers():
     return {"google": enabled()}
 
 
+def back_to_app(query):
+    """Ends the phone's sign-in in its browser and opens the app.
+
+    A plain redirect to forkwise:// after Google's pages is often blocked by Chrome, because no tap started it.
+    So this page opens the app through an Android intent link right away, and also shows a button: a tap
+    always works. The intent link falls back to the site if the app is not installed."""
+    plain = APP_RETURN + "?" + query
+    intent = "intent://auth?" + query + "#Intent;scheme=forkwise;package=com.forkwiseai.app;S.browser_fallback_url=" + quote(config.SITE_URL + "/download", safe="") + ";end"
+    page = """<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Forkwise</title><style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#141413;color:#ECEAE4;font-family:system-ui,sans-serif;text-align:center}
+a{display:inline-block;margin-top:20px;padding:14px 28px;border-radius:16px;background:#ECEAE4;color:#141413;text-decoration:none;font-weight:600}p{color:#A6A39B;margin:8px 24px}</style></head>
+<body><div><h2>Back to Forkwise</h2><p>Opening the app…</p><a id="go" href="INTENT">Open Forkwise</a></div>
+<script>setTimeout(function(){location.href="INTENT"},60);setTimeout(function(){location.href="PLAIN"},1500)</script></body></html>"""
+    page = page.replace("INTENT", html.escape(intent)).replace("PLAIN", html.escape(plain))
+    return HTMLResponse(page, headers={"Cache-Control": "no-store"})
+
+
 def app_failure(reason):
-    return RedirectResponse(APP_RETURN + "?error=" + reason, status_code=302)
+    return back_to_app("error=" + reason)
 
 
 def start(request: Request, app: int = 0):
@@ -145,7 +163,7 @@ async def callback(request: Request, code: str = "", state: str = "", error: str
     user_id = find_or_create(email, name)
     avatar.remember_google_picture(user_id, data.get("picture") or "")
     if from_app:
-        response = RedirectResponse(APP_RETURN + "?code=" + app_code(user_id), status_code=302)
+        response = back_to_app("code=" + app_code(user_id))
         response.delete_cookie(APP_COOKIE, path="/")
     else:
         response = RedirectResponse(config.SITE_URL + "/app", status_code=302)

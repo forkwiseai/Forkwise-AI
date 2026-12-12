@@ -4,6 +4,8 @@ import android.content.Intent
 import android.net.Uri
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
@@ -132,11 +134,21 @@ fun ChatPane(
         if (!state.live.running) Account.patchChat(session.chatId, running = false)
     }
 
-    // Follow the newest text unless the person scrolled up to read.
-    val atBottom by remember { derivedStateOf { val info = list.layoutInfo; info.visibleItemsInfo.lastOrNull()?.index?.let { it >= info.totalItemsCount - 2 } ?: true } }
+    // Follow the newest text unless the person scrolled up to read. Sending always comes back down.
+    val atBottom by remember { derivedStateOf { val info = list.layoutInfo; info.visibleItemsInfo.lastOrNull()?.let { it.index >= info.totalItemsCount - 2 } ?: true } }
+    var follow by remember { mutableStateOf(true) }
+    LaunchedEffect(list.isScrollInProgress) {
+        if (list.isScrollInProgress) follow = atBottom
+    }
+    LaunchedEffect(atBottom) { if (atBottom) follow = true }
     val itemCount = turns.size + 2
-    LaunchedEffect(itemCount, state.live.text.length / 200, state.live.tools.size, state.live.waiting.size) {
-        if (atBottom && itemCount > 0) list.animateScrollToItem(itemCount - 1)
+    val jump: () -> Unit = {
+        follow = true
+        scope.launch { if (itemCount > 0) list.animateScrollToItem(itemCount - 1) }
+    }
+    val sendNow: (Draft, Boolean) -> Unit = { draft, voice -> send(draft, voice); jump() }
+    LaunchedEffect(itemCount, state.live.text.length / 160, state.live.tools.size, state.live.waiting.size, state.live.running) {
+        if (follow && itemCount > 0) list.animateScrollToItem(itemCount - 1)
     }
     LaunchedEffect(state.loading) {
         if (!state.loading && itemCount > 0) list.scrollToItem(itemCount - 1)
@@ -193,7 +205,9 @@ fun ChatPane(
                     itemsIndexed(turns, key = { index, turn -> turn.user?.id ?: "t$index" }) { index, turn ->
                         val last = index == turns.lastIndex
                         Column(
-                            Modifier.widthIn(max = ReadableWidth).fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp),
+                            Modifier
+                                .animateItem(fadeInSpec = tween(320), placementSpec = spring(stiffness = 400f), fadeOutSpec = tween(160))
+                                .widthIn(max = ReadableWidth).fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             turn.user?.let { message -> UserBubble(message, state.workspace) { userMenu = message } }
@@ -213,7 +227,7 @@ fun ChatPane(
                                                     scope.launch {
                                                         try {
                                                             val text = session.rewind(asked.id)
-                                                            send(Draft(text.ifBlank { asked.content }, emptyList()), false)
+                                                            sendNow(Draft(text.ifBlank { asked.content }, emptyList()), false)
                                                         } catch (problem: ApiException) {
                                                             Toasts.show(problem.message ?: "")
                                                         }
@@ -234,6 +248,12 @@ fun ChatPane(
                                         }
                                     }
                                 }
+                            }
+                            if (!(last && state.live.running)) {
+                                val calls = turn.parts.filterIsInstance<Part.Steps>().flatMap { it.calls }
+                                MediaStrip(calls.mapNotNull { it.meta.str("image").ifBlank { null } }.distinct().take(8), state.workspace)
+                                SourcesRow(calls.flatMap { sitesOf(it) }.distinctBy { it.first }.take(10))
+                                if (last && state.previewUrl.isNotBlank()) PreviewCard(state.previewUrl)
                             }
                         }
                     }
@@ -281,8 +301,8 @@ fun ChatPane(
             initialFiles = refill.files,
             onModel = onModel,
             onMode = onMode,
-            onSend = { send(it, false) },
-            onStop = session::stop,
+            onSend = { sendNow(it, false) },
+            onStop = { session.stop(); jump() },
             onVoice = onVoice,
         )
     }

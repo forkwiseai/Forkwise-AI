@@ -322,4 +322,13 @@
     <string name="skills_pick_hint">Elige hasta 5. Forkwise las seguirá en este mensaje.</string>
     <string name="store_myket">Myket</string>
     <string name="store_bazaar">Cafe Bazaar</string>
+    <string name="sources">Fuentes</string>
+    <string name="live_preview">Vista previa en vivo</string>
+    <string name="google_failed">El inicio con Google no terminó. Inténtalo de nuevo o sigue con tu correo.</string>
+    <string name="feature_build_title">Construye cosas reales</string>
+    <string name="feature_build_text">Apps, sitios, juegos y vídeos, probados antes de que los veas.</string>
+    <string name="feature_web_title">Lee la web por ti</string>
+    <string name="feature_web_text">Busca, abre las páginas y te muestra cada fuente.</string>
+    <string name="feature_voice_title">Habla con él</string>
+    <string name="feature_voice_text">Una conversación real: habla, interrumpe y escucha las respuestas.</string>
 </resources>

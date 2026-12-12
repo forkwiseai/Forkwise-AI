@@ -8,9 +8,14 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
+import androidx.compose.ui.draw.clip
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.TravelExplore
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -115,6 +120,10 @@ fun AuthFlow() {
     val incoming by Incoming.next.collectAsStateWithLifecycle()
     LaunchedEffect(incoming) {
         val arrival = incoming
+        if (arrival is Arrival.GoogleError) {
+            Incoming.take()
+            googleError = context.getString(R.string.google_failed)
+        }
         if (arrival is Arrival.GoogleCode) {
             Incoming.take()
             try {
@@ -144,7 +153,11 @@ fun AuthFlow() {
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         AnimatedContent(
             step,
-            transitionSpec = { (fadeIn(tween(260)) + slideInVertically(tween(260)) { it / 18 }) togetherWith fadeOut(tween(150)) },
+            transitionSpec = {
+                val forward = targetState.ordinal > initialState.ordinal
+                (slideInHorizontally(tween(320, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { width -> if (forward) width / 3 else -width / 3 } + fadeIn(tween(260))) togetherWith
+                    (slideOutHorizontally(tween(260)) { width -> if (forward) -width / 4 else width / 4 } + fadeOut(tween(180)))
+            },
             label = "auth",
         ) { current ->
             when (current) {
@@ -202,26 +215,65 @@ private fun Frame(onBack: (() -> Unit)?, content: @Composable () -> Unit) {
             if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) }
         }
         Box(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
-            Column(Modifier.widthIn(max = 440.dp).fillMaxWidth().padding(horizontal = 24.dp)) { content() }
+            Column(Modifier.widthIn(max = 440.dp).fillMaxWidth().padding(horizontal = 24.dp)) {
+                com.forkwiseai.app.ui.components.BrandOrb(Modifier.size(52.dp))
+                Spacer(Modifier.height(24.dp))
+                content()
+            }
         }
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun Welcome(google: Boolean, googleError: String, onGoogle: () -> Unit, onEmail: () -> Unit, onSignIn: () -> Unit) {
     var languages by remember { mutableStateOf(false) }
     val uri = LocalUriHandler.current
+    val features = listOf(
+        Triple(Icons.Rounded.Apps, R.string.feature_build_title, R.string.feature_build_text) to com.forkwiseai.app.ui.components.Hue.Blue,
+        Triple(Icons.Rounded.TravelExplore, R.string.feature_web_title, R.string.feature_web_text) to com.forkwiseai.app.ui.components.Hue.Teal,
+        Triple(Icons.Rounded.GraphicEq, R.string.feature_voice_title, R.string.feature_voice_text) to com.forkwiseai.app.ui.components.Hue.Pink,
+    )
+    val pager = androidx.compose.foundation.pager.rememberPagerState { features.size }
+    LaunchedEffect(pager) {
+        while (true) {
+            kotlinx.coroutines.delay(3800)
+            if (!pager.isScrollInProgress) pager.animateScrollToPage((pager.currentPage + 1) % features.size, animationSpec = tween(600))
+        }
+    }
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.End) {
             IconButton(onClick = { languages = true }) { Icon(Icons.Rounded.Language, stringResource(R.string.language), tint = extra.subtle) }
         }
-        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Column(Modifier.widthIn(max = 440.dp).padding(horizontal = 28.dp), horizontalAlignment = Alignment.Start) {
-                Image(painterResource(R.drawable.splash_mark), null, Modifier.size(56.dp))
-                Spacer(Modifier.height(28.dp))
-                Text(stringResource(R.string.welcome_title), style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.SemiBold))
-                Spacer(Modifier.height(14.dp))
-                Text(stringResource(R.string.welcome_text), style = MaterialTheme.typography.bodyLarge, color = extra.subtle)
+        com.forkwiseai.app.ui.components.BrandHero(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp))
+        Column(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 440.dp).fillMaxWidth()) {
+            Text(
+                stringResource(R.string.welcome_title),
+                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.SemiBold),
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+            )
+            Spacer(Modifier.height(14.dp))
+            androidx.compose.foundation.pager.HorizontalPager(pager, Modifier.fillMaxWidth().height(86.dp)) { page ->
+                val (feature, hue) = features[page]
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 24.dp).clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surfaceContainerLow).padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    com.forkwiseai.app.ui.components.IconTile(feature.first, hue, 44.dp)
+                    Spacer(Modifier.width(14.dp))
+                    Column {
+                        Text(stringResource(feature.second), style = MaterialTheme.typography.titleSmall)
+                        Text(stringResource(feature.third), style = MaterialTheme.typography.bodySmall, color = extra.subtle, maxLines = 2)
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.Center) {
+                repeat(features.size) { index ->
+                    val selected = pager.currentPage == index
+                    val width by androidx.compose.animation.core.animateDpAsState(if (selected) 18.dp else 6.dp, label = "dot")
+                    Box(Modifier.padding(horizontal = 3.dp).size(width = width, height = 6.dp).clip(RoundedCornerShape(3.dp)).background(if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline))
+                }
             }
         }
         Column(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 440.dp).fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp)) {
@@ -232,22 +284,16 @@ private fun Welcome(google: Boolean, googleError: String, onGoogle: () -> Unit, 
             } else {
                 PrimaryButton(stringResource(R.string.continue_email), Modifier.fillMaxWidth(), icon = Icons.Rounded.AlternateEmail, onClick = onEmail)
             }
-            if (googleError.isNotBlank()) {
+            androidx.compose.animation.AnimatedVisibility(googleError.isNotBlank()) {
                 Text(googleError, color = extra.danger, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 10.dp))
             }
             TextButton(onClick = onSignIn, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
                 Text(stringResource(R.string.have_account), color = MaterialTheme.colorScheme.onSurface)
             }
-            Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.Center) {
-                Text(
-                    stringResource(R.string.terms), style = MaterialTheme.typography.bodySmall, color = extra.subtle,
-                    modifier = Modifier.clickable { uri.openUri(Api.site + "/terms") }.padding(8.dp),
-                )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                Text(stringResource(R.string.terms), style = MaterialTheme.typography.bodySmall, color = extra.subtle, modifier = Modifier.clickable { uri.openUri(Api.site + "/terms") }.padding(8.dp))
                 Text("·", style = MaterialTheme.typography.bodySmall, color = extra.faint, modifier = Modifier.padding(vertical = 8.dp))
-                Text(
-                    stringResource(R.string.privacy), style = MaterialTheme.typography.bodySmall, color = extra.subtle,
-                    modifier = Modifier.clickable { uri.openUri(Api.site + "/privacy") }.padding(8.dp),
-                )
+                Text(stringResource(R.string.privacy), style = MaterialTheme.typography.bodySmall, color = extra.subtle, modifier = Modifier.clickable { uri.openUri(Api.site + "/privacy") }.padding(8.dp))
             }
         }
     }

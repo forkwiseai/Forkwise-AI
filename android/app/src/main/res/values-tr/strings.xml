@@ -322,4 +322,13 @@
     <string name="skills_pick_hint">En fazla 5 tane seçin. Forkwise bu mesajda onlara uyar.</string>
     <string name="store_myket">Myket</string>
     <string name="store_bazaar">Cafe Bazaar</string>
+    <string name="sources">Kaynaklar</string>
+    <string name="live_preview">Canlı önizleme</string>
+    <string name="google_failed">Google ile giriş tamamlanmadı. Tekrar deneyin veya e-posta ile devam edin.</string>
+    <string name="feature_build_title">Gerçek şeyler inşa eder</string>
+    <string name="feature_build_text">Uygulamalar, siteler, oyunlar ve videolar; siz görmeden test edilir.</string>
+    <string name="feature_web_title">Web\'i sizin için okur</string>
+    <string name="feature_web_text">Arar, sayfaları açar ve her kaynağı gösterir.</string>
+    <string name="feature_voice_title">Onunla konuşun</string>
+    <string name="feature_voice_text">Gerçek bir sohbet: konuşun, sözünü kesin, cevapları sesli dinleyin.</string>
 </resources>

@@ -34,4 +34,7 @@ def test_start_marks_the_app_flow(monkeypatch):
     assert answer.status_code == 302 and "fw_oauth_app=1" in answer.headers.get("set-cookie", "")
     off = TestClient(app)
     monkeypatch.setattr(google, "enabled", lambda: False)
-    assert off.get("/api/auth/google/start?app=1", follow_redirects=False).headers["location"].startswith("forkwise://auth?error=")
+    page = off.get("/api/auth/google/start?app=1", follow_redirects=False)
+    # The app is opened from a page (an intent link plus a button): Chrome blocks a bare redirect to it.
+    assert page.status_code == 200 and "forkwise://auth?error=google_off" in page.text
+    assert "intent://auth?error=google_off#Intent;scheme=forkwise;package=com.forkwiseai.app" in page.text
