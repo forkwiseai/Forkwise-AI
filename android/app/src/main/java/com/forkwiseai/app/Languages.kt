@@ -17,12 +17,6 @@ object Languages {
         Language("ar", "العربية"),
         Language("tr", "Türkçe"),
         Language("es", "Español"),
-        Language("fr", "Français"),
-        Language("de", "Deutsch"),
-        Language("ru", "Русский"),
-        Language("pt", "Português"),
-        Language("hi", "हिन्दी"),
-        Language("zh", "中文"),
     )
 
     const val MYKET = "ir.mservices.market"

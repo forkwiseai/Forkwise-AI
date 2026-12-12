@@ -24,7 +24,7 @@ import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Logout
+import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.Password
 import androidx.compose.material.icons.rounded.PhonelinkLock
 import androidx.compose.material3.AlertDialog
@@ -130,7 +130,7 @@ fun SecurityScreen(onBack: () -> Unit) {
                         trailing = if (session.bool("current")) null else {
                             {
                                 IconButton(onClick = { scope.launch { if (attempt { Api.delete("/api/auth/sessions/" + session.str("id")) }) reload++ } }) {
-                                    Icon(Icons.Rounded.Logout, stringResource(R.string.sign_out), tint = extra.subtle)
+                                    Icon(Icons.AutoMirrored.Rounded.Logout, stringResource(R.string.sign_out), tint = extra.subtle)
                                 }
                             }
                         },
@@ -139,7 +139,7 @@ fun SecurityScreen(onBack: () -> Unit) {
             }
             Spacer(Modifier.height(16.dp))
             Group {
-                ListRow(Icons.Rounded.Logout, stringResource(R.string.sign_out_others), onClick = { scope.launch { if (attempt { Api.post("/api/auth/sign-out-others") }) { Toasts.show(done); reload++ } } })
+                ListRow(Icons.AutoMirrored.Rounded.Logout, stringResource(R.string.sign_out_others), onClick = { scope.launch { if (attempt { Api.post("/api/auth/sign-out-others") }) { Toasts.show(done); reload++ } } })
             }
             Spacer(Modifier.height(16.dp))
             Group {

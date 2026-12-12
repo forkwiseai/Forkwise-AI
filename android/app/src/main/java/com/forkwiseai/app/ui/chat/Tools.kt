@@ -11,11 +11,11 @@ import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Groups
-import androidx.compose.material.icons.rounded.HelpOutline
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Movie
-import androidx.compose.material.icons.rounded.NoteAdd
+import androidx.compose.material.icons.automirrored.rounded.NoteAdd
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
@@ -40,7 +40,7 @@ fun describe(name: String, args: JsonObject): Described {
     val path = shortPath(args.str("path"))
     return when (name) {
         "read_file" -> Described(Icons.Rounded.Description, stringResource(R.string.t_read), path)
-        "write_file" -> Described(Icons.Rounded.NoteAdd, stringResource(R.string.t_wrote), path)
+        "write_file" -> Described(Icons.AutoMirrored.Rounded.NoteAdd, stringResource(R.string.t_wrote), path)
         "edit_file", "multi_edit" -> Described(Icons.Rounded.EditNote, stringResource(R.string.t_edited), path)
         "list_dir" -> Described(Icons.Rounded.FolderOpen, stringResource(R.string.t_looked_through), path.ifBlank { stringResource(R.string.t_the_project) })
         "glob" -> Described(Icons.Rounded.Search, stringResource(R.string.t_found_files), args.str("pattern"))
@@ -59,7 +59,7 @@ fun describe(name: String, args: JsonObject): Described {
         "browser" -> Described(Icons.Rounded.Language, stringResource(R.string.t_browser), host(args.str("url")).ifBlank { args.str("action") })
         "github" -> Described(Icons.Rounded.Code, stringResource(R.string.t_github), args.str("action").ifBlank { args.str("repo") })
         "todo_write", "todos" -> Described(Icons.Rounded.Checklist, stringResource(R.string.t_tasks), "")
-        "ask_user" -> Described(Icons.Rounded.HelpOutline, stringResource(R.string.t_asked), args.str("question"))
+        "ask_user" -> Described(Icons.AutoMirrored.Rounded.HelpOutline, stringResource(R.string.t_asked), args.str("question"))
         "use_skill" -> Described(Icons.Rounded.AutoAwesome, stringResource(R.string.t_skill), args.str("name"))
         "remember", "memory" -> Described(Icons.Rounded.Psychology, stringResource(R.string.t_memory), "")
         "generate_image", "image" -> Described(Icons.Rounded.Image, stringResource(R.string.t_image), args.str("prompt"))

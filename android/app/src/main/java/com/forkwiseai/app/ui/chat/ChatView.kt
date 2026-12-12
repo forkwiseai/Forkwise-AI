@@ -29,7 +29,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AltRoute
+import androidx.compose.material.icons.automirrored.rounded.AltRoute
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Description
@@ -39,7 +39,7 @@ import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.VerifiedUser
-import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -283,9 +283,9 @@ fun AnswerActions(message: Message, onSpeak: (String) -> Unit, onRetry: () -> Un
     val proof = message.meta.child("proof")
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
         IconButton(onClick = { tap(); clipboard.setText(AnnotatedString(message.content)) }) { Icon(Icons.Rounded.ContentCopy, stringResource(R.string.copy), tint = extra.subtle, modifier = Modifier.size(18.dp)) }
-        IconButton(onClick = { onSpeak(message.content) }) { Icon(Icons.Rounded.VolumeUp, stringResource(R.string.read_aloud), tint = extra.subtle, modifier = Modifier.size(19.dp)) }
+        IconButton(onClick = { onSpeak(message.content) }) { Icon(Icons.AutoMirrored.Rounded.VolumeUp, stringResource(R.string.read_aloud), tint = extra.subtle, modifier = Modifier.size(19.dp)) }
         IconButton(onClick = onRetry) { Icon(Icons.Rounded.Refresh, stringResource(R.string.regenerate), tint = extra.subtle, modifier = Modifier.size(19.dp)) }
-        IconButton(onClick = onBranch) { Icon(Icons.Rounded.AltRoute, stringResource(R.string.branch), tint = extra.subtle, modifier = Modifier.size(19.dp)) }
+        IconButton(onClick = onBranch) { Icon(Icons.AutoMirrored.Rounded.AltRoute, stringResource(R.string.branch), tint = extra.subtle, modifier = Modifier.size(19.dp)) }
         if (proof.isNotEmpty()) {
             val passed = proof.list("checks").count { it.bool("ok") }.takeIf { it > 0 } ?: proof.long("passed").toInt()
             Row(

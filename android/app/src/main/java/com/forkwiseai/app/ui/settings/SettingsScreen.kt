@@ -34,7 +34,7 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Key
-import androidx.compose.material.icons.rounded.KeyboardReturn
+import androidx.compose.material.icons.automirrored.rounded.KeyboardReturn
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Lock
@@ -160,7 +160,7 @@ fun SettingsScreen(onBack: () -> Unit, go: (String) -> Unit) {
                 GroupDivider()
                 ListRow(Icons.Rounded.Language, stringResource(R.string.language), value = language, onClick = { go(Routes.LANGUAGE) })
                 GroupDivider()
-                ToggleRow(Icons.Rounded.KeyboardReturn, stringResource(R.string.enter_sends), checked = enterSends) { enterSends = it; Prefs.enterSends = it }
+                ToggleRow(Icons.AutoMirrored.Rounded.KeyboardReturn, stringResource(R.string.enter_sends), checked = enterSends) { enterSends = it; Prefs.enterSends = it }
                 GroupDivider()
                 ToggleRow(Icons.Rounded.Psychology, stringResource(R.string.show_thinking_setting), checked = thinking) { thinking = it; Prefs.showThinking = it }
                 GroupDivider()
