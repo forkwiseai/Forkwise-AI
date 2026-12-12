@@ -93,6 +93,13 @@ PREMIUM_DAILY_TOKENS = number("PREMIUM_DAILY_TOKENS", 14000000)
 FREE_WEEKLY_TOKENS = number("FREE_WEEKLY_TOKENS", 0)
 
 SEARCH_API_KEY = text("BRAVE_API_KEY")
+# Managed search: Serper returns Google's results and Google News (good in Persian); Tavily returns results with
+# their page text. Either key is optional; with none, the free engines and Google News RSS are used.
+SERPER_API_KEY = text("SERPER_API_KEY")
+TAVILY_API_KEY = text("TAVILY_API_KEY")
+# A reader for pages that need JavaScript (r.jina.ai renders them and returns text). "off" turns it off.
+READER = text("WEB_READER", "jina").lower()
+JINA_API_KEY = text("JINA_API_KEY")
 SEARXNG_URL = text("SEARXNG_URL").rstrip("/")
 
 

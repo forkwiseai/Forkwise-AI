@@ -176,8 +176,8 @@ BUILTIN = [
         "script": string("JavaScript expression for eval."),
         "full_page": boolean("Screenshot the whole page."),
     }, ["action"]),
-    fn("web_search", "Search the internet. Use it for anything current: prices, exchange rates, news, weather, versions, documentation.", {
-        "query": string("The search query. Use the language that gives the best results."),
+    fn("web_search", "Search the internet for one thing: a price, an exchange rate, a fact, a version, a page. It returns the results and also reads the top three and gives the parts about your query. For news, comparisons or anything that needs several sources, use research instead (many searches, many pages read).", {
+        "query": string("2 to 8 key words, in the language of the sources you want (Persian for Iranian news, English for most technical topics)."),
     }, ["query"]),
     fn("web_fetch", "Open a public web page or API and return its text.", {
         "url": string("The link."),

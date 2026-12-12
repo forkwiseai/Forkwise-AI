@@ -53,6 +53,66 @@ async def brave(query):
     return results
 
 
+def search_lang(query):
+    return ("fa", "ir") if is_persian(query) else ("en", "us")
+
+
+async def serper(query):
+    lang, country = search_lang(query)
+    news = is_news(query)
+    async with httpx.AsyncClient(timeout=20) as client:
+        response = await client.post("https://google.serper.dev/" + ("news" if news else "search"), headers={"X-API-KEY": config.SERPER_API_KEY, "Content-Type": "application/json"},
+                                     json={"q": query, "hl": lang, "gl": country, "num": 10})
+    if response.status_code != 200:
+        raise RuntimeError("HTTP " + str(response.status_code))
+    data = response.json()
+    results = []
+    for item in (data.get("news") or []) + (data.get("organic") or []):
+        snippet = clean(item.get("snippet"))
+        if item.get("date"):
+            snippet = (item["date"] + " · " + snippet).strip(" ·")
+        results.append({"title": clean(item.get("title")), "url": item.get("link", ""), "snippet": snippet})
+    return results
+
+
+async def tavily(query):
+    async with httpx.AsyncClient(timeout=25) as client:
+        response = await client.post("https://api.tavily.com/search", json={"api_key": config.TAVILY_API_KEY, "query": query, "max_results": 10,
+                                                                              "topic": "news" if is_news(query) else "general", "include_raw_content": False})
+    if response.status_code != 200:
+        raise RuntimeError("HTTP " + str(response.status_code))
+    return [{"title": clean(item.get("title")), "url": item.get("url", ""), "snippet": clean(item.get("content"))[:400]} for item in response.json().get("results") or []]
+
+
+NEWS_WORDS = re.compile(r"خبر|اخبار|تازه|جدید|امروز|دیروز|اخیر|حاشیه|news|latest|today|yesterday|breaking|this week|recent", re.I)
+
+
+def is_news(query):
+    return bool(NEWS_WORDS.search(query or ""))
+
+
+async def google_news(query):
+    """Google News RSS: free, fresh, dated articles, and it understands Persian."""
+    lang, country = search_lang(query)
+    text = NEWS_FILLER.sub(" ", query).strip() or query
+    response = await get("https://news.google.com/rss/search", params={"q": text, "hl": lang, "gl": country.upper(), "ceid": country.upper() + ":" + lang})
+    results = []
+    if response.status_code != 200:
+        return results
+    for item in re.findall(r"<item>(.*?)</item>", response.text, re.S)[:12]:
+        title = re.search(r"<title>(.*?)</title>", item, re.S)
+        link = re.search(r"<link>(.*?)</link>", item, re.S)
+        date = re.search(r"<pubDate>(.*?)</pubDate>", item, re.S)
+        source = re.search(r"<source[^>]*>(.*?)</source>", item, re.S)
+        if title and link:
+            snippet = " · ".join(part for part in [clean(date.group(1)) if date else "", clean(source.group(1)) if source else ""] if part)
+            results.append({"title": clean(html.unescape(title.group(1))), "url": clean(link.group(1)), "snippet": snippet})
+    return results
+
+
+NEWS_FILLER = re.compile(r"\b(اخیرا|اخیراً|جدید|تازه|news|latest)\b", re.I)
+
+
 async def searxng(query):
     response = await get(config.SEARXNG_URL + "/search", params={"q": query, "format": "json"})
     results = []
@@ -232,6 +292,12 @@ def url_key(url):
     return host + parts.path.rstrip("/").lower()
 
 
+def is_front_page(url):
+    parts = urlparse(url)
+    path = parts.path.strip("/")
+    return (not path or path.lower() in ("fa", "en", "persian", "index.html", "index.php", "home", "news")) and not parts.query
+
+
 def fuse(query, lists):
     query_terms = list(dict.fromkeys(terms(query)))
     merged = {}
@@ -257,6 +323,10 @@ def fuse(query, lists):
     covered = [entry for entry in ranked if entry["coverage"] > 0]
     if len(covered) >= 3:
         ranked = covered
+    # A site's front page (tasnimnews.com/) answers no particular question: keep it only when too little else came back.
+    inner = [entry for entry in ranked if not is_front_page(entry.get("url", ""))]
+    if len(inner) >= 3:
+        ranked = inner
     for entry in ranked:
         entry.pop("rrf", None)
         entry.pop("score", None)
@@ -274,11 +344,20 @@ def simplify(query):
 
 async def search(query):
     import asyncio
+    query = str(query or "").strip()
+    if not query:
+        raise RuntimeError("The search had no words. Send query with what to look for.")
     engines = []
+    if config.SERPER_API_KEY:
+        engines.append(serper)
+    if config.TAVILY_API_KEY:
+        engines.append(tavily)
     if config.SEARXNG_URL:
         engines.append(searxng)
     if config.SEARCH_API_KEY:
         engines.append(brave)
+    if is_news(query):
+        engines.append(google_news)
     engines.extend([duckduckgo, duckduckgo_lite, bing, mojeek, wikipedia])
     problems = []
 
@@ -342,6 +421,20 @@ def page_text(page):
     return title, "\n".join(lines)
 
 
+async def read_rendered(url):
+    """A page that is empty without JavaScript, rendered by a reader service and returned as text."""
+    if config.READER in ("off", "none", "0", ""):
+        return ""
+    headers = {"Accept": "text/plain", "User-Agent": AGENT}
+    if config.JINA_API_KEY:
+        headers["Authorization"] = "Bearer " + config.JINA_API_KEY
+    async with httpx.AsyncClient(timeout=30, follow_redirects=True) as client:
+        response = await client.get("https://r.jina.ai/" + url, headers=headers)
+    if response.status_code != 200:
+        return ""
+    return response.text[:MAX_BYTES]
+
+
 async def fetch(url, max_chars=20000):
     if not url.startswith("http"):
         url = "https://" + url
@@ -357,6 +450,16 @@ async def fetch(url, max_chars=20000):
         body = text
     else:
         title, body = page_text(text)
+        if len(body) < 600 and response.status_code < 400:
+            # Built by JavaScript (prices, dashboards, many news sites): read it rendered instead.
+            try:
+                rendered = await read_rendered(str(response.url))
+            except Exception:
+                rendered = ""
+            if len(rendered) > len(body) + 200:
+                found = re.search(r"^Title:\s*(.+)$", rendered, re.M)
+                title = clean(found.group(1)) if found else title
+                body = rendered.split("Markdown Content:", 1)[-1].strip()
     if len(body) > max_chars:
         body = body[:max_chars] + "\n\n[page cut at " + str(max_chars) + " characters]"
     return {"url": str(response.url), "status": response.status_code, "title": title, "text": body}

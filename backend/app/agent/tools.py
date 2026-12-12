@@ -965,10 +965,16 @@ def shell_quote(text):
     return shlex.quote(text)
 
 
+SEARCH_READ = 3
+
+
 async def web_search(run, args):
-    query = (args.get("query") or "").strip()
-    if query == "":
-        return result("query is empty.", ok=False)
+    query = args.get("query")
+    if isinstance(query, list):
+        query = " ".join(str(item) for item in query)
+    query = str(query or args.get("q") or args.get("question") or "").strip()
+    if query == "" or query.lower() in ("none", "null"):
+        return result("web_search needs query: the words to look for, for example query=\"latest Iran football news\". For a question that needs several sources read, use research.", ok=False)
     try:
         found = await web.search(query)
     except Exception as problem:
@@ -980,7 +986,31 @@ async def web_search(run, args):
         lines.append(str(number) + ". " + item["title"] + "\n   " + item["url"] + "\n   " + item["snippet"])
         sources.append({"title": item["title"], "url": item["url"]})
         number = number + 1
+    # Titles alone rarely answer anything: read the best few results now and keep what they say about the query.
+    read = await read_top(query, found)
+    if read:
+        lines.append("\nRead from the top results (the parts about your query):")
+        lines.extend(read)
+        lines.append("For more depth, call research or web_fetch one of the links.")
     return result("\n".join(lines), meta={"sources": sources})
+
+
+async def read_top(query, found):
+    import asyncio
+    picks = [item for item in found if not web.is_front_page(item["url"])][:SEARCH_READ]
+    wanted = list(dict.fromkeys(web.terms(query)))
+
+    async def one(item):
+        try:
+            page = await asyncio.wait_for(web.fetch(item["url"], 40000), timeout=15)
+        except Exception:
+            return ""
+        text = web.passages(page.get("text") or "", wanted, 900)
+        if not text.strip():
+            return ""
+        return "[" + (page.get("title") or item["title"])[:120] + "] " + item["url"] + "\n" + text
+    pieces = await asyncio.gather(*(one(item) for item in picks))
+    return [piece for piece in pieces if piece]
 
 
 async def research(run, args):
