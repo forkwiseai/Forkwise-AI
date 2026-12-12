@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,9 +26,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -80,15 +79,27 @@ fun ModelSheet(selected: String, effort: String, onPick: (String) -> Unit, onEff
             }
             Text(stringResource(R.string.thinking), style = MaterialTheme.typography.labelLarge, color = extra.subtle, modifier = Modifier.padding(start = 20.dp, top = 16.dp, bottom = 8.dp))
             val levels = listOf("" to R.string.effort_auto, "low" to R.string.effort_low, "medium" to R.string.effort_medium, "high" to R.string.effort_high)
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 20.dp)) {
-                levels.forEachIndexed { index, (value, label) ->
-                    SegmentedButton(
-                        selected = effort == value,
-                        onClick = { tap(); onEffort(value) },
-                        shape = SegmentedButtonDefaults.itemShape(index, levels.size),
-                        colors = SegmentedButtonDefaults.colors(activeContainerColor = MaterialTheme.colorScheme.primary, activeContentColor = MaterialTheme.colorScheme.onPrimary),
-                        icon = {},
-                    ) { Text(stringResource(label)) }
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 20.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                levels.forEach { (value, label) ->
+                    val selected = effort == value
+                    Box(
+                        Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(11.dp))
+                            .background(if (selected) MaterialTheme.colorScheme.surface else androidx.compose.ui.graphics.Color.Transparent)
+                            .clickable { tap(); onEffort(value) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            stringResource(label),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (selected) MaterialTheme.colorScheme.onSurface else extra.subtle,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
         }

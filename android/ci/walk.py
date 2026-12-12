@@ -84,18 +84,32 @@ def back():
     time.sleep(1.2)
 
 
+SIZE = re.search(r"(\d+)x(\d+)", adb("shell", "wm", "size"))
+WIDTH, HEIGHT = (int(SIZE.group(1)), int(SIZE.group(2))) if SIZE else (1080, 2400)
+
+
 def swipe_up():
-    adb("shell", "input", "swipe", "540", "1700", "540", "500", "300")
-    time.sleep(1)
+    x = str(WIDTH // 2)
+    adb("shell", "input", "swipe", x, str(int(HEIGHT * 0.75)), x, str(int(HEIGHT * 0.3)), "600")
+    time.sleep(1.2)
 
 
 def swipe_down():
-    adb("shell", "input", "swipe", "540", "500", "540", "1900", "300")
-    time.sleep(1)
+    x = str(WIDTH // 2)
+    adb("shell", "input", "swipe", x, str(int(HEIGHT * 0.3)), x, str(int(HEIGHT * 0.75)), "600")
+    time.sleep(1.2)
+
+
+def home():
+    """Back to the main screen from anywhere, through the app's own link."""
+    adb("shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", "forkwise://new", APP)
+    time.sleep(2.5)
 
 
 def menu():
-    tap_key("open_menu")
+    if not tap_key("open_menu"):
+        home()
+        tap_key("open_menu")
 
 
 adb("shell", "pm", "clear", APP)
@@ -125,7 +139,7 @@ shot("05-chat-answer")
 swipe_down()
 swipe_down()
 shot("06-chat-steps")
-tap(S["steps"].replace("%1$d", "4"))
+tap(S["steps"].replace("%1$d", "4")) or tap(S["steps"].replace("%1$d", "۴"))
 shot("07-chat-steps-open")
 tap("Forkwise Pro")
 shot("08-model-sheet")
@@ -171,9 +185,7 @@ back()
 swipe_up()
 tap_key("about")
 shot("19-about")
-back()
-back()
-
+home()
 menu()
 tap_key("menu_projects")
 shot("20-projects")
@@ -191,8 +203,7 @@ tap_key("menu_plugins")
 shot("23-plugins")
 back()
 
-menu()
-tap_key("new_chat")
+home()
 tap_key("talk")
 time.sleep(3)
 shot("24-voice")

@@ -340,7 +340,7 @@ fun AnswerActions(message: Message, onSpeak: (String) -> Unit, onRetry: () -> Un
             ) {
                 Icon(Icons.Rounded.VerifiedUser, null, tint = extra.success, modifier = Modifier.size(14.dp))
                 Spacer(Modifier.width(5.dp))
-                Text(if (passed > 0) stringResource(R.string.proof_checks, passed) else stringResource(R.string.proof_title), style = MaterialTheme.typography.labelMedium, color = extra.success)
+                Text(if (passed > 0) stringResource(R.string.proof_checks, passed) else stringResource(R.string.proof_title), style = MaterialTheme.typography.labelMedium, color = extra.success, maxLines = 1, softWrap = false)
             }
         }
     }

@@ -130,6 +130,7 @@ fun SecurityScreen(onBack: () -> Unit) {
                         session.str("device").ifBlank { "—" },
                         listOf(session.str("ip"), whenText(session.double("last_seen"))).filter { it.isNotBlank() }.joinToString(" · "),
                         value = if (session.bool("current")) stringResource(R.string.this_device) else null,
+                        hue = Hue.Blue,
                         trailing = if (session.bool("current")) null else {
                             {
                                 IconButton(onClick = { scope.launch { if (attempt { Api.delete("/api/auth/sessions/" + session.str("id")) }) reload++ } }) {

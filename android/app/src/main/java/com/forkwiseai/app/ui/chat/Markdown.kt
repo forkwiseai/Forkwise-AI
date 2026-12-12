@@ -59,6 +59,24 @@ import com.forkwiseai.app.R
 import com.forkwiseai.app.ui.theme.extra
 import kotlinx.coroutines.delay
 
+/** The direction a piece of text reads in, from its first letter: English in a Persian app stays left-to-right. */
+fun directionOf(text: String): androidx.compose.ui.unit.LayoutDirection {
+    for (char in text) {
+        if (!char.isLetter()) continue
+        val block = Character.UnicodeBlock.of(char)
+        val rtl = block == Character.UnicodeBlock.ARABIC || block == Character.UnicodeBlock.HEBREW ||
+            block == Character.UnicodeBlock.ARABIC_PRESENTATION_FORMS_A || block == Character.UnicodeBlock.ARABIC_PRESENTATION_FORMS_B ||
+            block == Character.UnicodeBlock.ARABIC_SUPPLEMENT || block == Character.UnicodeBlock.ARABIC_EXTENDED_A
+        return if (rtl) androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr
+    }
+    return androidx.compose.ui.unit.LayoutDirection.Ltr
+}
+
+@Composable
+fun Directed(text: String, content: @Composable () -> Unit) {
+    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides directionOf(text), content = content)
+}
+
 sealed class Block {
     data class Heading(val level: Int, val text: String) : Block()
     data class Paragraph(val text: String) : Block()
@@ -259,7 +277,7 @@ private fun BlockView(block: Block, color: Color) {
             }.copy(fontWeight = FontWeight.SemiBold, color = color, textDirection = TextDirection.Content),
             modifier = Modifier.padding(top = if (block.level <= 2) 6.dp else 2.dp),
         )
-        is Block.Item -> Row(Modifier.padding(start = (block.depth * 18).dp)) {
+        is Block.Item -> Directed(block.text) { Row(Modifier.fillMaxWidth().padding(start = (block.depth * 18).dp)) {
             val marker = when (block.checked) {
                 true -> "☑"
                 false -> "☐"
@@ -267,14 +285,14 @@ private fun BlockView(block: Block, color: Color) {
             }
             Text(marker, style = style.copy(color = if (block.marker == "•") extra.subtle else color), modifier = Modifier.widthIn(min = 22.dp).padding(end = 6.dp))
             Text(inline(block.text), style = style, modifier = Modifier.weight(1f))
-        }
-        is Block.Quote -> Row(Modifier.height(IntrinsicSize.Min)) {
+        } }
+        is Block.Quote -> Directed(block.text) { Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
             Box(Modifier.width(3.dp).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(MaterialTheme.colorScheme.outline))
             Spacer(Modifier.width(12.dp))
             Text(inline(block.text), style = style.copy(color = extra.subtle))
-        }
-        is Block.Code -> CodeBlock(block.language, block.code)
-        is Block.Table -> TableView(block, style)
+        } }
+        is Block.Code -> Directed("a") { CodeBlock(block.language, block.code) }
+        is Block.Table -> Directed(block.header.joinToString(" ") + " " + block.rows.firstOrNull().orEmpty().joinToString(" ")) { TableView(block, style) }
         Block.Rule -> HorizontalDivider(Modifier.padding(vertical = 6.dp), color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
