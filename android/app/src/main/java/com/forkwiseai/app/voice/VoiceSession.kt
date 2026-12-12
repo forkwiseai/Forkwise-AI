@@ -57,6 +57,8 @@ class VoiceSession(application: Application) : AndroidViewModel(application) {
     private var audio: AudioManager? = null
     private var previousMode = AudioManager.MODE_NORMAL
     private var started = false
+    /** Words already heard when the person paused and went on talking before any answer came. */
+    private var carry = ""
 
     fun begin(chatId: String) {
         if (started) return
@@ -104,6 +106,8 @@ class VoiceSession(application: Application) : AndroidViewModel(application) {
         if (!speaking && !thinking) return
         speaker.stop()
         if (thinking) {
+            // No answer spoken yet: they were only pausing. Keep what they said and add the rest to it.
+            if (!speaking && _state.value.reply.isBlank()) carry = _state.value.heard
             generation++
             run?.cancel()
             val id = runId
@@ -126,8 +130,10 @@ class VoiceSession(application: Application) : AndroidViewModel(application) {
     }
 
     private fun heard(text: String) {
-        _state.update { it.copy(heard = text, reply = "", phase = Phase.Thinking) }
-        ask(text)
+        val full = (carry + " " + text).trim()
+        carry = ""
+        _state.update { it.copy(heard = full, reply = "", phase = Phase.Thinking) }
+        ask(full)
     }
 
     private fun ask(text: String) {
