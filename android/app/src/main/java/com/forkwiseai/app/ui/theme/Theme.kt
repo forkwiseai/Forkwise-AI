@@ -159,8 +159,10 @@ fun ForkwiseTheme(content: @Composable () -> Unit) {
                 large = RoundedCornerShape(20.dp),
                 extraLarge = RoundedCornerShape(28.dp),
             ),
-            content = content,
-        )
+        ) {
+            // Text outside a Surface takes this colour, so it stays readable in dark mode.
+            CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides colors.onBackground, content = content)
+        }
     }
 }
 
