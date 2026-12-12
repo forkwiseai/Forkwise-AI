@@ -39,6 +39,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.CameraAlt
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -254,7 +255,7 @@ fun Composer(
                             Text(stringResource(title), style = MaterialTheme.typography.bodyLarge)
                             Text(stringResource(hint), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
                         }
-                        if ((mode.ifBlank { "auto" }) == value) Icon(androidx.compose.material.icons.Icons.Rounded.Check, null)
+                        if ((mode.ifBlank { "auto" }) == value) Icon(Icons.Rounded.Check, null)
                     }
                 }
             }

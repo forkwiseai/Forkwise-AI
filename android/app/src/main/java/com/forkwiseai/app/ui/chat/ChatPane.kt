@@ -3,7 +3,6 @@ package com.forkwiseai.app.ui.chat
 import android.content.Intent
 import android.net.Uri
 import androidx.browser.customtabs.CustomTabsIntent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -261,8 +260,8 @@ fun ChatPane(
                     item(key = "end") { Spacer(Modifier.height(4.dp)) }
                 }
             }
-            AnimatedVisibility(
-                !atBottom && !state.loading,
+            androidx.compose.animation.AnimatedVisibility(
+                visible = !atBottom && !state.loading,
                 enter = fadeIn() + scaleIn(initialScale = 0.8f),
                 exit = fadeOut() + scaleOut(targetScale = 0.8f),
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
