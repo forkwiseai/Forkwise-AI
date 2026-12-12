@@ -37,6 +37,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Check
@@ -78,13 +79,17 @@ import coil.compose.AsyncImage
 import com.forkwiseai.app.R
 import com.forkwiseai.app.data.Api
 import com.forkwiseai.app.data.Prefs
+import com.forkwiseai.app.ui.components.color
+import com.forkwiseai.app.data.str
+import com.forkwiseai.app.data.bool
+import com.forkwiseai.app.data.list
 import com.forkwiseai.app.ui.Toasts
 import com.forkwiseai.app.ui.components.haptic
 import com.forkwiseai.app.ui.theme.extra
 import java.io.File
 import java.util.Locale
 
-data class Draft(val text: String, val files: List<Api.Picked>)
+data class Draft(val text: String, val files: List<Api.Picked>, val skills: List<String> = emptyList())
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -107,6 +112,8 @@ fun Composer(
     var attachSheet by remember { mutableStateOf(false) }
     var modeSheet by remember { mutableStateOf(false) }
     var cameraUri by remember { mutableStateOf<Uri?>(null) }
+    var skills by remember { mutableStateOf<List<String>>(emptyList()) }
+    var skillSheet by remember { mutableStateOf(false) }
     val tap = haptic()
     val tooBig = stringResource(R.string.file_too_big, "%s", Api.MAX_UPLOAD_MB)
 
@@ -128,9 +135,10 @@ fun Composer(
     val send = {
         if (canSend) {
             tap()
-            onSend(Draft(text.trim(), files))
+            onSend(Draft(text.trim(), files, skills))
             text = ""
             files = emptyList()
+            skills = emptyList()
         }
     }
 
@@ -144,6 +152,11 @@ fun Composer(
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .border(0.8.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(26.dp)),
     ) {
+        if (skills.isNotEmpty()) {
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                skills.forEach { name -> SkillChip(name) { skills = skills - name } }
+            }
+        }
         if (files.isNotEmpty()) {
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 files.forEach { file -> Attachment(file) { files = files - file } }
@@ -231,12 +244,19 @@ fun Composer(
                     attachSheet = false
                     documents.launch(arrayOf("*/*"))
                 }
+                SheetTile(Icons.Rounded.AutoAwesome, stringResource(R.string.menu_skills), Modifier.weight(1f)) {
+                    attachSheet = false
+                    skillSheet = true
+                }
                 SheetTile(Icons.Rounded.Tune, stringResource(R.string.mode), Modifier.weight(1f)) {
                     attachSheet = false
                     modeSheet = true
                 }
             }
         }
+    }
+    if (skillSheet) {
+        SkillPicker(skills, onDone = { skills = it; skillSheet = false })
     }
     if (modeSheet) {
         ModalBottomSheet(onDismissRequest = { modeSheet = false }, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
@@ -308,5 +328,65 @@ fun RoundButton(icon: ImageVector, label: String, onClick: () -> Unit) {
 fun FilledRound(icon: ImageVector, label: String, onClick: () -> Unit) {
     Box(Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
         Icon(icon, label, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(21.dp))
+    }
+}
+
+@Composable
+private fun SkillChip(name: String, onRemove: () -> Unit) {
+    val look = com.forkwiseai.app.ui.components.lookFor(name)
+    val color = look.hue.color()
+    Row(
+        Modifier.clip(RoundedCornerShape(50)).background(color.copy(alpha = 0.14f)).padding(start = 10.dp, end = 4.dp, top = 5.dp, bottom = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(look.icon, null, tint = color, modifier = Modifier.size(15.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(name, style = MaterialTheme.typography.labelMedium, color = color)
+        Box(Modifier.padding(start = 4.dp).size(20.dp).clip(CircleShape).clickable(onClick = onRemove), contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.Close, stringResource(R.string.remove), tint = color, modifier = Modifier.size(13.dp))
+        }
+    }
+}
+
+/** Pick up to five skills for the next message, from the built-in ones and your own. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SkillPicker(current: List<String>, onDone: (List<String>) -> Unit) {
+    var all by remember { mutableStateOf<List<kotlinx.serialization.json.JsonObject>>(emptyList()) }
+    var picked by remember { mutableStateOf(current) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        runCatching {
+            val data = Api.get("/api/skills")
+            all = data.list("skills").filter { it.bool("enabled") } + data.list("builtin")
+        }
+    }
+    ModalBottomSheet(onDismissRequest = { onDone(picked) }, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Column(Modifier.navigationBarsPadding().padding(bottom = 16.dp)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.menu_skills), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                androidx.compose.material3.TextButton(onClick = { onDone(picked) }) { Text(stringResource(R.string.done)) }
+            }
+            Text(stringResource(R.string.skills_pick_hint), style = MaterialTheme.typography.bodySmall, color = extra.subtle, modifier = Modifier.padding(horizontal = 20.dp))
+            androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 480.dp).padding(top = 8.dp)) {
+                items(all.size) { index ->
+                    val skill = all[index]
+                    val name = skill.str("name")
+                    val selected = name in picked
+                    val look = com.forkwiseai.app.ui.components.lookFor(name, skill.str("title"), skill.str("description"))
+                    com.forkwiseai.app.ui.components.ListRow(
+                        look.icon,
+                        skill.str("title").ifBlank { name },
+                        skill.str("description"),
+                        hue = look.hue,
+                        onClick = { picked = if (selected) picked - name else if (picked.size < 5) picked + name else picked },
+                    ) {
+                        androidx.compose.material3.Checkbox(
+                            checked = selected,
+                            onCheckedChange = { picked = if (selected) picked - name else if (picked.size < 5) picked + name else picked },
+                        )
+                    }
+                }
+            }
+        }
     }
 }

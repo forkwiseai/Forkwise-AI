@@ -136,7 +136,40 @@ fun Group(content: @Composable ColumnScope.() -> Unit) {
 
 @Composable
 fun GroupDivider() {
-    HorizontalDivider(Modifier.padding(start = 56.dp), thickness = 0.6.dp, color = MaterialTheme.colorScheme.outlineVariant)
+    HorizontalDivider(Modifier.padding(start = 64.dp), thickness = 0.6.dp, color = MaterialTheme.colorScheme.outlineVariant)
+}
+
+/** The app's own colour set for icon tiles: each section has its colour, so lists are easy to scan. */
+enum class Hue(val light: Long, val dark: Long) {
+    Blue(0xFF2F6FD6, 0xFF7AA8F2),
+    Violet(0xFF6A4FD0, 0xFFA592F2),
+    Green(0xFF1F8A57, 0xFF5CC58F),
+    Orange(0xFFC8641E, 0xFFF0A066),
+    Pink(0xFFC23E78, 0xFFF08CB8),
+    Teal(0xFF14817F, 0xFF55C6C2),
+    Amber(0xFFA87508, 0xFFE8BC55),
+    Red(0xFFC43D3D, 0xFFF08A84),
+    Slate(0xFF55606E, 0xFFA3ADBA);
+
+    companion object {
+        /** A steady colour for something that has only a name (a skill, a project). */
+        fun of(name: String): Hue = entries[(name.hashCode() and 0x7fffffff) % (entries.size - 1)]
+    }
+}
+
+@Composable
+fun Hue.color(): Color = Color(if (extra.dark) dark else light)
+
+/** An icon on a soft tinted square, like the tiles in system settings. */
+@Composable
+fun IconTile(icon: ImageVector, hue: Hue, size: Dp = 34.dp) {
+    val color = hue.color()
+    Box(
+        Modifier.size(size).clip(RoundedCornerShape(size * 0.3f)).background(color.copy(alpha = if (extra.dark) 0.18f else 0.12f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, null, tint = color, modifier = Modifier.size(size * 0.56f))
+    }
 }
 
 @Composable
@@ -147,6 +180,7 @@ fun ListRow(
     value: String? = null,
     tint: Color = MaterialTheme.colorScheme.onSurface,
     onClick: (() -> Unit)? = null,
+    hue: Hue? = null,
     trailing: @Composable (() -> Unit)? = null,
 ) {
     val tap = haptic()
@@ -157,7 +191,10 @@ fun ListRow(
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (icon != null) {
+        if (icon != null && hue != null) {
+            IconTile(icon, hue)
+            Spacer(Modifier.width(14.dp))
+        } else if (icon != null) {
             Icon(icon, null, tint = if (tint == MaterialTheme.colorScheme.onSurface) extra.subtle else tint, modifier = Modifier.size(22.dp))
             Spacer(Modifier.width(18.dp))
         }
@@ -180,8 +217,8 @@ fun ListRow(
 }
 
 @Composable
-fun ToggleRow(icon: ImageVector?, title: String, subtitle: String? = null, checked: Boolean, onChange: (Boolean) -> Unit) {
-    ListRow(icon, title, subtitle, onClick = { onChange(!checked) }) {
+fun ToggleRow(icon: ImageVector?, title: String, subtitle: String? = null, checked: Boolean, hue: Hue? = null, onChange: (Boolean) -> Unit) {
+    ListRow(icon, title, subtitle, onClick = { onChange(!checked) }, hue = hue) {
         Switch(
             checked = checked,
             onCheckedChange = onChange,
@@ -240,7 +277,7 @@ fun Pill(text: String, icon: ImageVector? = null, selected: Boolean = false, onC
 }
 
 @Composable
-fun PrimaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, busy: Boolean = false, icon: ImageVector? = null, onClick: () -> Unit) {
+fun PrimaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, busy: Boolean = false, icon: ImageVector? = null, leading: (@Composable (Color) -> Unit)? = null, onClick: () -> Unit) {
     val tap = haptic()
     val background = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest
     val content = if (enabled) MaterialTheme.colorScheme.onPrimary else extra.subtle
@@ -256,7 +293,10 @@ fun PrimaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolean 
             CircularProgressIndicator(Modifier.size(20.dp), color = content, strokeWidth = 2.dp)
         } else {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (icon != null) {
+                if (leading != null) {
+                    leading(content)
+                    Spacer(Modifier.width(10.dp))
+                } else if (icon != null) {
                     Icon(icon, null, tint = content, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(10.dp))
                 }

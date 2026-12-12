@@ -7,6 +7,11 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -54,9 +59,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
@@ -94,6 +96,7 @@ import com.forkwiseai.app.ui.components.Avatar
 import com.forkwiseai.app.ui.components.Centered
 import com.forkwiseai.app.ui.components.Group
 import com.forkwiseai.app.ui.components.GroupDivider
+import com.forkwiseai.app.ui.components.Hue
 import com.forkwiseai.app.ui.components.ListRow
 import com.forkwiseai.app.ui.components.Page
 import com.forkwiseai.app.ui.components.PrimaryButton
@@ -130,59 +133,59 @@ fun SettingsScreen(onBack: () -> Unit, go: (String) -> Unit) {
             }
             SectionTitle(stringResource(R.string.section_account))
             Group {
-                ListRow(Icons.Rounded.Person, stringResource(R.string.profile), onClick = { go(Routes.PROFILE) })
+                ListRow(Icons.Rounded.Person, stringResource(R.string.profile), onClick = { go(Routes.PROFILE) }, hue = Hue.Blue)
                 GroupDivider()
-                ListRow(Icons.Rounded.Shield, stringResource(R.string.security), stringResource(R.string.security_text), onClick = { go(Routes.SECURITY) })
+                ListRow(Icons.Rounded.Shield, stringResource(R.string.security), stringResource(R.string.security_text), onClick = { go(Routes.SECURITY) }, hue = Hue.Green)
                 GroupDivider()
-                ListRow(Icons.Rounded.Speed, stringResource(R.string.plan_and_usage), onClick = { go(Routes.USAGE) })
+                ListRow(Icons.Rounded.Speed, stringResource(R.string.plan_and_usage), onClick = { go(Routes.USAGE) }, hue = Hue.Orange)
             }
             SectionTitle(stringResource(R.string.section_forkwise))
             Group {
-                ListRow(Icons.Rounded.Psychology, stringResource(R.string.custom_instructions), onClick = { go(Routes.PERSONALIZE) })
+                ListRow(Icons.Rounded.Psychology, stringResource(R.string.custom_instructions), onClick = { go(Routes.PERSONALIZE) }, hue = Hue.Violet)
                 GroupDivider()
-                ListRow(Icons.Rounded.RecordVoiceOver, stringResource(R.string.voice_settings), onClick = { go(Routes.VOICE_SETTINGS) })
+                ListRow(Icons.Rounded.RecordVoiceOver, stringResource(R.string.voice_settings), onClick = { go(Routes.VOICE_SETTINGS) }, hue = Hue.Pink)
                 GroupDivider()
-                ListRow(Icons.Rounded.AutoAwesome, stringResource(R.string.menu_skills), onClick = { go(Routes.SKILLS) })
+                ListRow(Icons.Rounded.AutoAwesome, stringResource(R.string.menu_skills), onClick = { go(Routes.SKILLS) }, hue = Hue.Amber)
                 GroupDivider()
-                ListRow(Icons.Rounded.Extension, stringResource(R.string.menu_plugins), onClick = { go(Routes.PLUGINS) })
+                ListRow(Icons.Rounded.Extension, stringResource(R.string.menu_plugins), onClick = { go(Routes.PLUGINS) }, hue = Hue.Teal)
                 GroupDivider()
-                ListRow(Icons.Rounded.Schedule, stringResource(R.string.menu_automations), onClick = { go(Routes.AUTOMATIONS) })
+                ListRow(Icons.Rounded.Schedule, stringResource(R.string.menu_automations), onClick = { go(Routes.AUTOMATIONS) }, hue = Hue.Orange)
                 GroupDivider()
-                ListRow(Icons.Rounded.Key, stringResource(R.string.own_keys), stringResource(R.string.own_keys_text), onClick = { go(Routes.KEYS) })
+                ListRow(Icons.Rounded.Key, stringResource(R.string.own_keys), stringResource(R.string.own_keys_text), onClick = { go(Routes.KEYS) }, hue = Hue.Amber)
                 GroupDivider()
-                ListRow(Icons.Rounded.Lock, stringResource(R.string.secrets), stringResource(R.string.secrets_text), onClick = { go(Routes.SECRETS) })
+                ListRow(Icons.Rounded.Lock, stringResource(R.string.secrets), stringResource(R.string.secrets_text), onClick = { go(Routes.SECRETS) }, hue = Hue.Slate)
                 GroupDivider()
-                ListRow(Icons.Rounded.Link, stringResource(R.string.connections), stringResource(R.string.connections_text), onClick = { go(Routes.CONNECTIONS) })
+                ListRow(Icons.Rounded.Link, stringResource(R.string.connections), stringResource(R.string.connections_text), onClick = { go(Routes.CONNECTIONS) }, hue = Hue.Blue)
             }
             SectionTitle(stringResource(R.string.section_app))
             Group {
-                ListRow(Icons.Rounded.DarkMode, stringResource(R.string.appearance), onClick = { go(Routes.APPEARANCE) })
+                ListRow(Icons.Rounded.DarkMode, stringResource(R.string.appearance), onClick = { go(Routes.APPEARANCE) }, hue = Hue.Violet)
                 GroupDivider()
-                ListRow(Icons.Rounded.Language, stringResource(R.string.language), value = language, onClick = { go(Routes.LANGUAGE) })
+                ListRow(Icons.Rounded.Language, stringResource(R.string.language), value = language, onClick = { go(Routes.LANGUAGE) }, hue = Hue.Teal)
                 GroupDivider()
-                ToggleRow(Icons.AutoMirrored.Rounded.KeyboardReturn, stringResource(R.string.enter_sends), checked = enterSends) { enterSends = it; Prefs.enterSends = it }
+                ToggleRow(Icons.AutoMirrored.Rounded.KeyboardReturn, stringResource(R.string.enter_sends), checked = enterSends, hue = Hue.Slate) { enterSends = it; Prefs.enterSends = it }
                 GroupDivider()
-                ToggleRow(Icons.Rounded.Psychology, stringResource(R.string.show_thinking_setting), checked = thinking) { thinking = it; Prefs.showThinking = it }
+                ToggleRow(Icons.Rounded.Psychology, stringResource(R.string.show_thinking_setting), checked = thinking, hue = Hue.Violet) { thinking = it; Prefs.showThinking = it }
                 GroupDivider()
-                ToggleRow(Icons.Rounded.TouchApp, stringResource(R.string.haptics), checked = haptics) { haptics = it; Prefs.haptics = it }
+                ToggleRow(Icons.Rounded.TouchApp, stringResource(R.string.haptics), checked = haptics, hue = Hue.Pink) { haptics = it; Prefs.haptics = it }
             }
             SectionTitle(stringResource(R.string.section_support))
             Group {
-                ListRow(Icons.Rounded.Star, stringResource(R.string.rate_app), onClick = { Store.rate(context) })
+                ListRow(Icons.Rounded.Star, stringResource(R.string.rate_app), onClick = { Store.rate(context) }, hue = Hue.Amber)
                 GroupDivider()
-                ListRow(Icons.Rounded.SystemUpdate, stringResource(R.string.check_updates), onClick = { Store.page(context) })
+                ListRow(Icons.Rounded.SystemUpdate, stringResource(R.string.check_updates), onClick = { Store.page(context) }, hue = Hue.Green)
                 GroupDivider()
-                ListRow(Icons.Rounded.Apps, stringResource(R.string.more_apps), onClick = { Store.developer(context) })
+                ListRow(Icons.Rounded.Apps, stringResource(R.string.more_apps), onClick = { Store.developer(context) }, hue = Hue.Blue)
                 GroupDivider()
                 ListRow(Icons.AutoMirrored.Rounded.HelpOutline, stringResource(R.string.help), onClick = {
                     runCatching { context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:info@forkwiseai.com"))) }
-                })
+                }, hue = Hue.Teal)
                 GroupDivider()
-                ListRow(Icons.Rounded.Info, stringResource(R.string.about), value = BuildConfig.VERSION_NAME, onClick = { go(Routes.ABOUT) })
+                ListRow(Icons.Rounded.Info, stringResource(R.string.about), value = BuildConfig.VERSION_NAME, onClick = { go(Routes.ABOUT) }, hue = Hue.Slate)
             }
             Spacer(Modifier.height(20.dp))
             Group {
-                ListRow(Icons.AutoMirrored.Rounded.Logout, stringResource(R.string.sign_out), tint = extra.danger, onClick = { signingOut = true })
+                ListRow(Icons.AutoMirrored.Rounded.Logout, stringResource(R.string.sign_out), tint = extra.danger, onClick = { signingOut = true }, hue = Hue.Red)
             }
             Spacer(Modifier.height(32.dp))
         }
@@ -300,7 +303,7 @@ fun VoiceSettingsScreen(onBack: () -> Unit) {
                             Prefs.voice = item
                             ReadAloud.stop()
                             ReadAloud.say(context, sample)
-                        }, trailing = { if (voice == item) Icon(Icons.Rounded.Check, null) })
+                        }, trailing = { if (voice == item) Icon(Icons.Rounded.Check, null) }, hue = Hue.Pink)
                     }
                 }
             }
@@ -335,16 +338,9 @@ fun AppearanceScreen(onBack: () -> Unit) {
     Page(stringResource(R.string.appearance), onBack) { padding ->
         Centered(Modifier.padding(padding).verticalScroll(rememberScrollState())) {
             SectionTitle(stringResource(R.string.theme))
-            val options = listOf("system" to R.string.theme_system, "light" to R.string.theme_light, "dark" to R.string.theme_dark)
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                options.forEachIndexed { index, (value, label) ->
-                    SegmentedButton(
-                        selected = theme == value,
-                        onClick = { tap(); Prefs.setTheme(value) },
-                        shape = SegmentedButtonDefaults.itemShape(index, options.size),
-                        colors = SegmentedButtonDefaults.colors(activeContainerColor = MaterialTheme.colorScheme.primary, activeContentColor = MaterialTheme.colorScheme.onPrimary),
-                        icon = {},
-                    ) { Text(stringResource(label)) }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                listOf("system" to R.string.theme_system, "light" to R.string.theme_light, "dark" to R.string.theme_dark).forEach { (value, label) ->
+                    ThemeCard(value, stringResource(label), theme == value, Modifier.weight(1f)) { tap(); Prefs.setTheme(value) }
                 }
             }
             SectionTitle(stringResource(R.string.text_size))
@@ -399,5 +395,59 @@ fun LanguageSheet(onDismiss: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
         Text(stringResource(R.string.language), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
         LanguageList(Modifier.navigationBarsPadding().padding(bottom = 16.dp), onDismiss)
+    }
+}
+
+/** A small picture of the app in that theme: easier to choose than a word. */
+@Composable
+private fun ThemeCard(value: String, label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val light = androidx.compose.ui.graphics.Color(0xFFF8F7F3)
+    val dark = androidx.compose.ui.graphics.Color(0xFF141413)
+    Column(
+        modifier
+            .clip(RoundedCornerShape(18.dp))
+            .border(if (selected) 2.dp else 1.dp, if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(18.dp))
+            .clickable(onClick = onClick)
+            .padding(10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.fillMaxWidth().aspectRatio(0.8f).clip(RoundedCornerShape(12.dp))) {
+            Row(Modifier.fillMaxSize()) {
+                when (value) {
+                    "light" -> MiniScreen(light, false, Modifier.weight(1f))
+                    "dark" -> MiniScreen(dark, true, Modifier.weight(1f))
+                    else -> {
+                        MiniScreen(light, false, Modifier.weight(1f))
+                        MiniScreen(dark, true, Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(16.dp).clip(CircleShape)
+                    .border(1.5.dp, if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline, CircleShape)
+                    .padding(3.5.dp)
+                    .clip(CircleShape)
+                    .background(if (selected) MaterialTheme.colorScheme.onSurface else androidx.compose.ui.graphics.Color.Transparent),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+private fun MiniScreen(background: androidx.compose.ui.graphics.Color, dark: Boolean, modifier: Modifier) {
+    val ink = if (dark) androidx.compose.ui.graphics.Color(0xFFECEAE4) else androidx.compose.ui.graphics.Color(0xFF1B1A17)
+    val bubble = if (dark) androidx.compose.ui.graphics.Color(0xFF2A2926) else androidx.compose.ui.graphics.Color(0xFFE9E7E1)
+    Column(modifier.fillMaxHeight().background(background).padding(8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Box(Modifier.fillMaxWidth(0.55f).height(5.dp).clip(RoundedCornerShape(3.dp)).background(ink.copy(alpha = 0.8f)))
+        Box(Modifier.fillMaxWidth(0.85f).height(4.dp).clip(RoundedCornerShape(2.dp)).background(ink.copy(alpha = 0.3f)))
+        Box(Modifier.fillMaxWidth(0.7f).height(4.dp).clip(RoundedCornerShape(2.dp)).background(ink.copy(alpha = 0.3f)))
+        Spacer(Modifier.weight(1f))
+        Box(Modifier.align(Alignment.End).fillMaxWidth(0.6f).height(12.dp).clip(RoundedCornerShape(6.dp)).background(bubble))
+        Box(Modifier.fillMaxWidth().height(14.dp).clip(RoundedCornerShape(7.dp)).background(bubble))
     }
 }

@@ -12,6 +12,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -76,6 +77,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.forkwiseai.app.R
 import com.forkwiseai.app.data.Account
@@ -224,7 +226,7 @@ private fun Welcome(google: Boolean, googleError: String, onGoogle: () -> Unit, 
         }
         Column(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 440.dp).fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp)) {
             if (google) {
-                PrimaryButton(stringResource(R.string.continue_google), Modifier.fillMaxWidth(), icon = Icons.AutoMirrored.Rounded.Login, onClick = onGoogle)
+                PrimaryButton(stringResource(R.string.continue_google), Modifier.fillMaxWidth(), leading = { color -> GoogleMark(color) }, onClick = onGoogle)
                 Spacer(Modifier.height(10.dp))
                 SecondaryButton(stringResource(R.string.continue_email), Modifier.fillMaxWidth(), icon = Icons.Rounded.AlternateEmail, onClick = onEmail)
             } else {
@@ -479,5 +481,16 @@ private fun Forgot(email: String, setEmail: (String) -> Unit, onBack: () -> Unit
                 busy = false
             }
         }
+    }
+}
+
+/** The letter G in a ring: says "Google" without copying the Google logo artwork. */
+@Composable
+private fun GoogleMark(color: androidx.compose.ui.graphics.Color) {
+    Box(
+        Modifier.size(22.dp).border(1.6.dp, color, androidx.compose.foundation.shape.CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text("G", color = color, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold, fontSize = 13.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.SansSerif))
     }
 }

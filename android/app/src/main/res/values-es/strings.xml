@@ -235,7 +235,7 @@
     <string name="about_text">Forkwise es un ingeniero de IA que planifica, construye, ejecuta y comprueba proyectos reales, y demuestra su trabajo antes de darlo por terminado.</string>
     <string name="developer">Desarrollador</string>
     <string name="developer_name">Hooman Khodadadi</string>
-    <string name="publisher">Editor en Myket</string>
+    <string name="publisher">Editor</string>
     <string name="publisher_name">Mehrvash Alidousti Shahreki</string>
     <string name="website">Sitio web</string>
     <string name="contact">Contacto</string>
@@ -299,7 +299,6 @@
     <string name="kind_videos">Vídeos</string>
     <string name="legal">Legal</string>
     <string name="made_by">Creado por</string>
-    <string name="myket">Myket</string>
     <string name="no_authenticator">No se encontró una app de autenticación. Introduce la clave de abajo a mano en tu app.</string>
     <string name="open_authenticator">Abrir app de autenticación</string>
     <string name="package_line">Paquete %1$s</string>
@@ -320,4 +319,7 @@
     <string name="usage_week">Esta semana</string>
     <string name="used_percent">%1$d%% usado</string>
     <string name="voice_sample">Hola, así suena mi voz. Habla conmigo cuando quieras.</string>
+    <string name="skills_pick_hint">Elige hasta 5. Forkwise las seguirá en este mensaje.</string>
+    <string name="store_myket">Myket</string>
+    <string name="store_bazaar">Cafe Bazaar</string>
 </resources>

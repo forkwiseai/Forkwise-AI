@@ -235,7 +235,7 @@
     <string name="about_text">Forkwise, gerçek projeleri planlayan, inşa eden, çalıştıran ve kontrol eden; bitti demeden önce işini kanıtlayan bir yapay zekâ mühendisidir.</string>
     <string name="developer">Geliştirici</string>
     <string name="developer_name">Hooman Khodadadi</string>
-    <string name="publisher">Myket\'teki yayıncı</string>
+    <string name="publisher">Yayıncı</string>
     <string name="publisher_name">Mehrvash Alidousti Shahreki</string>
     <string name="website">Web sitesi</string>
     <string name="contact">İletişim</string>
@@ -299,7 +299,6 @@
     <string name="kind_videos">Videolar</string>
     <string name="legal">Yasal</string>
     <string name="made_by">Yapanlar</string>
-    <string name="myket">Myket</string>
     <string name="no_authenticator">Doğrulama uygulaması bulunamadı. Aşağıdaki anahtarı uygulamanıza elle girin.</string>
     <string name="open_authenticator">Doğrulama uygulamasını aç</string>
     <string name="package_line">Paket %1$s</string>
@@ -320,4 +319,7 @@
     <string name="usage_week">Bu hafta</string>
     <string name="used_percent">%%%1$d kullanıldı</string>
     <string name="voice_sample">Merhaba, sesim böyle. Benimle istediğiniz zaman konuşun.</string>
+    <string name="skills_pick_hint">En fazla 5 tane seçin. Forkwise bu mesajda onlara uyar.</string>
+    <string name="store_myket">Myket</string>
+    <string name="store_bazaar">Cafe Bazaar</string>
 </resources>

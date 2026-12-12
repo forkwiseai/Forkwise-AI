@@ -235,7 +235,7 @@
     <string name="about_text">Forkwise مهندس ذكي يخطّط للمشاريع الحقيقية ويبنيها ويشغّلها ويتحقق منها، ويُثبت عمله قبل أن يقول إنه انتهى.</string>
     <string name="developer">المطوّر</string>
     <string name="developer_name">هومان خدادادي</string>
-    <string name="publisher">الناشر على Myket</string>
+    <string name="publisher">الناشر</string>
     <string name="publisher_name">مهروش علي دوستي شهركي</string>
     <string name="website">الموقع</string>
     <string name="contact">التواصل</string>
@@ -299,7 +299,6 @@
     <string name="kind_videos">الفيديوهات</string>
     <string name="legal">قانوني</string>
     <string name="made_by">صنعه</string>
-    <string name="myket">Myket</string>
     <string name="no_authenticator">لم يُعثر على تطبيق مصادقة. أدخل المفتاح أدناه يدويًا في تطبيقك.</string>
     <string name="open_authenticator">فتح تطبيق المصادقة</string>
     <string name="package_line">الحزمة %1$s</string>
@@ -320,4 +319,7 @@
     <string name="usage_week">هذا الأسبوع</string>
     <string name="used_percent">%1$d%% مستخدم</string>
     <string name="voice_sample">مرحبًا، هكذا يبدو صوتي. تحدّث معي في أي وقت.</string>
+    <string name="skills_pick_hint">اختر حتى 5. يتبعها Forkwise في هذه الرسالة.</string>
+    <string name="store_myket">مايكت</string>
+    <string name="store_bazaar">كافه بازار</string>
 </resources>

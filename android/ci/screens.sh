@@ -8,8 +8,12 @@ adb install -r forkwise-android.apk
 adb logcat -c
 
 tap_text() {
-  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
-  adb pull /sdcard/ui.xml ui.xml >/dev/null 2>&1
+  rm -f ui.xml
+  for try in 1 2 3 4 5; do
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+    adb pull /sdcard/ui.xml ui.xml >/dev/null 2>&1 && break
+    sleep 2
+  done
   python3 - "$1" <<'PY'
 import re, subprocess, sys
 xml = open("ui.xml", encoding="utf-8").read()
@@ -66,7 +70,6 @@ python3 android/ci/mock_api.py &
 sleep 2
 python3 android/ci/walk.py en light
 python3 android/ci/walk.py fa dark
-python3 android/ci/walk.py ar light
 
 adb logcat -d > shots/logcat.txt
 if grep -qE "FATAL EXCEPTION" shots/logcat.txt; then

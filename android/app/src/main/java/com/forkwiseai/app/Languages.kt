@@ -20,6 +20,7 @@ object Languages {
     )
 
     const val MYKET = "ir.mservices.market"
+    const val BAZAAR = "com.farsitel.bazaar"
 
     fun current(): String = AppCompatDelegate.getApplicationLocales().toLanguageTags().substringBefore(',').substringBefore('-')
 
@@ -28,7 +29,7 @@ object Languages {
         AppCompatDelegate.setApplicationLocales(if (tag.isEmpty()) LocaleListCompat.getEmptyLocaleList() else LocaleListCompat.forLanguageTags(tag))
     }
 
-    fun installedFromMyket(context: Context): Boolean = installer(context) == MYKET
+    fun installedFromMyket(context: Context): Boolean = installer(context) == MYKET || installer(context) == BAZAAR
 
     fun installer(context: Context): String = try {
         if (Build.VERSION.SDK_INT >= 30) context.packageManager.getInstallSourceInfo(context.packageName).installingPackageName ?: ""
@@ -37,7 +38,7 @@ object Languages {
         ""
     }
 
-    /** Installed from Myket: the first launch opens in Persian (the user can change it in Settings). */
+    /** Installed from an Iranian store (Myket or Bazaar): the first launch opens in Persian (the user can change it in Settings). */
     fun applyFirstRunDefault(context: Context) {
         if (Prefs.languageChosen) return
         if (installedFromMyket(context) && AppCompatDelegate.getApplicationLocales().isEmpty) {

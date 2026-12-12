@@ -57,6 +57,8 @@ import com.forkwiseai.app.data.ChatSummary
 import com.forkwiseai.app.ui.Routes
 import com.forkwiseai.app.ui.components.Avatar
 import com.forkwiseai.app.ui.components.Breathing
+import com.forkwiseai.app.ui.components.Hue
+import com.forkwiseai.app.ui.components.IconTile
 import com.forkwiseai.app.ui.components.haptic
 import com.forkwiseai.app.ui.theme.extra
 import java.util.Calendar
@@ -110,11 +112,11 @@ fun DrawerContent(current: String, onChat: (String) -> Unit, onNew: () -> Unit, 
         }
         LazyColumn(Modifier.weight(1f)) {
             if (query.isBlank()) {
-                item { NavItem(Icons.Rounded.Folder, stringResource(R.string.menu_projects)) { go(Routes.PROJECTS) } }
-                item { NavItem(Icons.Rounded.Schedule, stringResource(R.string.menu_automations)) { go(Routes.AUTOMATIONS) } }
-                item { NavItem(Icons.Rounded.AutoAwesome, stringResource(R.string.menu_skills)) { go(Routes.SKILLS) } }
-                item { NavItem(Icons.Rounded.Extension, stringResource(R.string.menu_plugins)) { go(Routes.PLUGINS) } }
-                item { NavItem(Icons.Rounded.PhotoLibrary, stringResource(R.string.menu_creations)) { go(Routes.CREATIONS) } }
+                item { NavItem(Icons.Rounded.Folder, Hue.Blue, stringResource(R.string.menu_projects)) { go(Routes.PROJECTS) } }
+                item { NavItem(Icons.Rounded.Schedule, Hue.Orange, stringResource(R.string.menu_automations)) { go(Routes.AUTOMATIONS) } }
+                item { NavItem(Icons.Rounded.AutoAwesome, Hue.Amber, stringResource(R.string.menu_skills)) { go(Routes.SKILLS) } }
+                item { NavItem(Icons.Rounded.Extension, Hue.Teal, stringResource(R.string.menu_plugins)) { go(Routes.PLUGINS) } }
+                item { NavItem(Icons.Rounded.PhotoLibrary, Hue.Pink, stringResource(R.string.menu_creations)) { go(Routes.CREATIONS) } }
                 item { Spacer(Modifier.height(8.dp)) }
             }
             if (loaded && shown.isEmpty()) {
@@ -180,13 +182,13 @@ fun DrawerContent(current: String, onChat: (String) -> Unit, onNew: () -> Unit, 
 }
 
 @Composable
-private fun NavItem(icon: ImageVector, label: String, onClick: () -> Unit) {
+private fun NavItem(icon: ImageVector, hue: Hue, label: String, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp).clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp).clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, null, tint = extra.subtle, modifier = Modifier.size(21.dp))
-        Spacer(Modifier.width(16.dp))
+        IconTile(icon, hue, 30.dp)
+        Spacer(Modifier.width(14.dp))
         Text(label, style = MaterialTheme.typography.bodyLarge)
     }
 }

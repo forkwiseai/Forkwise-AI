@@ -31,19 +31,33 @@ def adb(*args):
 
 
 def nodes():
-    adb("shell", "uiautomator", "dump", "/sdcard/ui.xml")
-    adb("pull", "/sdcard/ui.xml", "ui.xml")
-    xml = open("ui.xml", encoding="utf-8").read()
+    import os
+    xml = ""
+    for _ in range(5):
+        if os.path.exists("ui.xml"):
+            os.remove("ui.xml")
+        adb("shell", "uiautomator", "dump", "/sdcard/ui.xml")
+        adb("pull", "/sdcard/ui.xml", "ui.xml")
+        if os.path.exists("ui.xml"):
+            xml = open("ui.xml", encoding="utf-8").read()
+            break
+        time.sleep(2)
     result = []
     for node in re.findall(r"<node [^>]*>", xml):
-        text = re.search(r' text="([^"]*)"', node).group(1)
-        desc = re.search(r' content-desc="([^"]*)"', node).group(1)
-        bounds = tuple(map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', node).groups()))
+        found_text = re.search(r' text="([^"]*)"', node)
+        found_desc = re.search(r' content-desc="([^"]*)"', node)
+        found_bounds = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', node)
+        if not found_bounds:
+            continue
+        text = found_text.group(1) if found_text else ""
+        desc = found_desc.group(1) if found_desc else ""
+        bounds = tuple(map(int, found_bounds.groups()))
         result.append((text.replace("&amp;", "&").replace("&#10;", "\n"), desc.replace("&amp;", "&"), bounds))
     return result
 
 
 def tap(label, exact=True):
+    label = label.strip()
     for text, desc, (a, b, c, d) in nodes():
         if (text == label or desc == label) if exact else (label in text or label in desc):
             adb("shell", "input", "tap", str((a + c) // 2), str((b + d) // 2))
@@ -118,6 +132,9 @@ shot("08-model-sheet")
 back()
 tap_key("attach")
 shot("09-attach-sheet")
+tap_key("menu_skills")
+time.sleep(2)
+shot("09b-skill-picker")
 back()
 tap_key("more")
 shot("10-chat-menu")

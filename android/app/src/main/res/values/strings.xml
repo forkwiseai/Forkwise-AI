@@ -324,7 +324,6 @@
     <string name="kind_videos">Videos</string>
     <string name="legal">Legal</string>
     <string name="made_by">Made by</string>
-    <string name="myket">Myket</string>
     <string name="no_authenticator">No authenticator app was found. Enter the key below in your app by hand.</string>
     <string name="open_authenticator">Open authenticator app</string>
     <string name="package_line">Package %1$s</string>
@@ -345,4 +344,7 @@
     <string name="usage_week">This week</string>
     <string name="used_percent">%1$d%% used</string>
     <string name="voice_sample">Hi, this is how I sound. Talk to me any time.</string>
+    <string name="skills_pick_hint">Pick up to 5. Forkwise follows them for this message.</string>
+    <string name="store_myket">Myket</string>
+    <string name="store_bazaar">Cafe Bazaar</string>
 </resources>

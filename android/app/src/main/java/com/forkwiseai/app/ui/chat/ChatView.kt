@@ -62,6 +62,11 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
@@ -82,6 +87,7 @@ import com.forkwiseai.app.data.long
 import com.forkwiseai.app.data.obj
 import com.forkwiseai.app.data.str
 import com.forkwiseai.app.ui.components.Breathing
+import com.forkwiseai.app.ui.components.color
 import com.forkwiseai.app.ui.components.haptic
 import com.forkwiseai.app.ui.theme.extra
 import kotlinx.serialization.json.JsonObject
@@ -133,6 +139,8 @@ fun buildTurns(messages: List<Message>): List<Turn> {
 @Composable
 fun UserBubble(message: Message, workspace: String, onLongPress: () -> Unit) {
     val attachments = message.meta.list("attachments")
+    val skills = message.meta["skills"].arr().mapNotNull { (it as? JsonPrimitive)?.content }
+    val content = message.content.replace(Regex("\\n*\\[The user attached these skills[^\\]]*\\]"), "").trimEnd()
     Column(Modifier.fillMaxWidth().padding(start = 48.dp), horizontalAlignment = Alignment.End) {
         if (attachments.isNotEmpty()) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(bottom = 6.dp)) {
@@ -150,7 +158,15 @@ fun UserBubble(message: Message, workspace: String, onLongPress: () -> Unit) {
                 }
             }
         }
-        if (message.content.isNotBlank()) {
+        if (skills.isNotEmpty()) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End), modifier = Modifier.padding(bottom = 6.dp)) {
+                skills.forEach { name ->
+                    val look = com.forkwiseai.app.ui.components.lookFor(name)
+                    com.forkwiseai.app.ui.components.Badge(name, look.hue.color())
+                }
+            }
+        }
+        if (content.isNotBlank()) {
             Box(
                 Modifier
                     .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 20.dp, bottomEnd = 6.dp))
@@ -158,7 +174,7 @@ fun UserBubble(message: Message, workspace: String, onLongPress: () -> Unit) {
                     .combinedClickable(onClick = {}, onLongClick = onLongPress)
                     .padding(horizontal = 16.dp, vertical = 11.dp),
             ) {
-                Text(message.content, style = bodyStyle)
+                Text(content, style = bodyStyle)
             }
         }
     }
@@ -210,67 +226,97 @@ fun ThoughtView(text: String, live: Boolean) {
     }
 }
 
+private fun stepHue(name: String): com.forkwiseai.app.ui.components.Hue = when (name) {
+    "read_file", "list_dir", "glob", "grep", "code" -> com.forkwiseai.app.ui.components.Hue.Blue
+    "write_file", "edit_file", "multi_edit" -> com.forkwiseai.app.ui.components.Hue.Green
+    "bash", "job_output", "kill_job", "monitor" -> com.forkwiseai.app.ui.components.Hue.Slate
+    "web_search", "research", "fetch_url", "web_fetch", "read_url", "browser", "screenshot", "preview" -> com.forkwiseai.app.ui.components.Hue.Teal
+    "generate_image", "image", "make_video", "video", "motion" -> com.forkwiseai.app.ui.components.Hue.Pink
+    "ask_user", "advisor", "agent", "task", "subagent", "batch" -> com.forkwiseai.app.ui.components.Hue.Violet
+    "todo_write", "todos", "schedule" -> com.forkwiseai.app.ui.components.Hue.Orange
+    else -> com.forkwiseai.app.ui.components.Hue.Amber
+}
+
+/**
+ * What Forkwise did, as a timeline: one dot per step, joined by a thin line.
+ * Folded it shows the last three steps; the header opens the whole list.
+ */
 @Composable
 fun StepsView(calls: List<StepCall>, live: Boolean) {
     var open by rememberSaveable { mutableStateOf(false) }
-    val running = calls.firstOrNull { it.running }
-    val shown = if (open) calls else listOfNotNull(running ?: calls.lastOrNull())
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .border(0.6.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(14.dp))
-            .animateContentSize(tween(220)),
-    ) {
+    val shown = if (open || calls.size <= 3) calls else calls.takeLast(3)
+    val failed = calls.count { it.failed }
+    Column(Modifier.fillMaxWidth().animateContentSize(tween(220))) {
         if (calls.size > 1) {
             Row(
-                Modifier.fillMaxWidth().clickable { open = !open }.padding(horizontal = 14.dp, vertical = 10.dp),
+                Modifier.clip(RoundedCornerShape(10.dp)).clickable { open = !open }.padding(vertical = 6.dp, horizontal = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(stringResource(R.string.steps, calls.size), style = MaterialTheme.typography.labelLarge, color = extra.subtle, modifier = Modifier.weight(1f))
-                Icon(Icons.Rounded.ExpandMore, null, tint = extra.faint, modifier = Modifier.size(20.dp).rotate(if (open) 180f else 0f))
+                Text(stringResource(R.string.steps, calls.size), style = MaterialTheme.typography.labelLarge, color = extra.subtle)
+                if (failed > 0) {
+                    Spacer(Modifier.width(8.dp))
+                    com.forkwiseai.app.ui.components.Badge(failed.toString(), extra.danger)
+                }
+                if (calls.size > 3) Icon(Icons.Rounded.ExpandMore, null, tint = extra.faint, modifier = Modifier.size(18.dp).rotate(if (open) 180f else 0f))
             }
         }
-        shown.forEach { call -> StepRow(call, live) }
+        if (!open && calls.size > 3) {
+            Text("⋮", color = extra.faint, modifier = Modifier.padding(start = 10.dp))
+        }
+        shown.forEachIndexed { index, call -> StepRow(call, live, last = index == shown.lastIndex) }
     }
 }
 
 @Composable
-private fun StepRow(call: StepCall, live: Boolean) {
+private fun StepRow(call: StepCall, live: Boolean, last: Boolean) {
     var open by remember { mutableStateOf(false) }
     val info = describe(call.name, call.args)
-    Column {
-        Row(
-            Modifier.fillMaxWidth().clickable(enabled = call.output.isNotBlank()) { open = !open }.padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) {
+    val hue = stepHue(call.name)
+    val color = if (call.failed) extra.danger else hue.color()
+    Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min)) {
+        Column(Modifier.width(26.dp).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(
+                Modifier.padding(top = 6.dp).size(24.dp).clip(CircleShape).background(color.copy(alpha = if (extra.dark) 0.2f else 0.13f)),
+                contentAlignment = Alignment.Center,
+            ) {
                 when {
-                    call.running && live -> CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 1.6.dp, color = extra.subtle)
-                    call.failed -> Icon(Icons.Rounded.ErrorOutline, null, tint = extra.danger, modifier = Modifier.size(17.dp))
-                    else -> Icon(info.icon, null, tint = extra.subtle, modifier = Modifier.size(17.dp))
+                    call.running && live -> CircularProgressIndicator(Modifier.size(13.dp), strokeWidth = 1.6.dp, color = color)
+                    call.failed -> Icon(Icons.Rounded.ErrorOutline, null, tint = color, modifier = Modifier.size(14.dp))
+                    else -> Icon(info.icon, null, tint = color, modifier = Modifier.size(14.dp))
                 }
             }
-            Spacer(Modifier.width(10.dp))
-            Text(
-                buildString {
-                    append(info.verb)
-                    if (info.target.isNotBlank()) append(" ").append(info.target.replace('\n', ' '))
-                },
-                style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
+            if (!last) Box(Modifier.padding(vertical = 2.dp).width(1.5.dp).weight(1f).background(MaterialTheme.colorScheme.outlineVariant))
         }
-        AnimatedVisibility(open, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-            SelectionContainer {
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f).padding(bottom = if (last) 2.dp else 8.dp)) {
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(enabled = call.output.isNotBlank()) { open = !open }.padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Text(
-                    call.output.take(4000),
-                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace, fontSize = 12.sp, lineHeight = 18.sp, textDirection = TextDirection.Ltr),
-                    color = extra.subtle,
-                    modifier = Modifier.fillMaxWidth().background(extra.codeBackground).padding(14.dp),
+                    buildAnnotatedString {
+                        withStyle(SpanStyle(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)) { append(info.verb) }
+                        if (info.target.isNotBlank()) {
+                            append("  ")
+                            withStyle(SpanStyle(color = extra.subtle)) { append(info.target.replace('\n', ' ')) }
+                        }
+                    },
+                    style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
                 )
+                if (call.output.isNotBlank()) Icon(Icons.Rounded.ExpandMore, null, tint = extra.faint, modifier = Modifier.size(16.dp).rotate(if (open) 180f else 0f))
+            }
+            AnimatedVisibility(open, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                SelectionContainer {
+                    Text(
+                        call.output.take(4000),
+                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace, fontSize = 12.sp, lineHeight = 18.sp, textDirection = TextDirection.Ltr),
+                        color = extra.subtle,
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(extra.codeBackground).padding(12.dp),
+                    )
+                }
             }
         }
     }

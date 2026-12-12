@@ -51,6 +51,7 @@ import com.forkwiseai.app.ui.Routes
 import com.forkwiseai.app.ui.components.Centered
 import com.forkwiseai.app.ui.components.Group
 import com.forkwiseai.app.ui.components.GroupDivider
+import com.forkwiseai.app.ui.components.Hue
 import com.forkwiseai.app.ui.components.ListRow
 import com.forkwiseai.app.ui.components.Page
 import com.forkwiseai.app.ui.components.SectionTitle
@@ -72,31 +73,31 @@ fun AboutScreen(onBack: () -> Unit, go: (String) -> Unit) {
             }
             SectionTitle(stringResource(R.string.made_by))
             Group {
-                ListRow(Icons.Rounded.Person, stringResource(R.string.developer), stringResource(R.string.developer_name))
+                ListRow(Icons.Rounded.Person, stringResource(R.string.developer), stringResource(R.string.developer_name), hue = Hue.Blue)
                 GroupDivider()
-                ListRow(Icons.Rounded.Storefront, stringResource(R.string.publisher), stringResource(R.string.publisher_name))
+                ListRow(Icons.Rounded.Storefront, stringResource(R.string.publisher), stringResource(R.string.publisher_name), hue = Hue.Orange)
                 GroupDivider()
                 ListRow(Icons.Rounded.Email, stringResource(R.string.contact), "info@forkwiseai.com", onClick = {
                     runCatching { context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:info@forkwiseai.com"))) }
-                })
+                }, hue = Hue.Blue)
                 GroupDivider()
-                ListRow(Icons.Rounded.Language, stringResource(R.string.website), "forkwiseai.com", onClick = { uri.openUri(Api.site) })
+                ListRow(Icons.Rounded.Language, stringResource(R.string.website), "forkwiseai.com", onClick = { uri.openUri(Api.site) }, hue = Hue.Teal)
             }
-            SectionTitle(stringResource(R.string.myket))
+            SectionTitle(stringResource(Store.current(context).label))
             Group {
-                ListRow(Icons.Rounded.Star, stringResource(R.string.rate_app), onClick = { Store.rate(context) })
+                ListRow(Icons.Rounded.Star, stringResource(R.string.rate_app), onClick = { Store.rate(context) }, hue = Hue.Amber)
                 GroupDivider()
-                ListRow(Icons.Rounded.SystemUpdate, stringResource(R.string.check_updates), onClick = { Store.page(context) })
+                ListRow(Icons.Rounded.SystemUpdate, stringResource(R.string.check_updates), onClick = { Store.page(context) }, hue = Hue.Green)
                 GroupDivider()
-                ListRow(Icons.Rounded.Apps, stringResource(R.string.more_apps), onClick = { Store.developer(context) })
+                ListRow(Icons.Rounded.Apps, stringResource(R.string.more_apps), onClick = { Store.developer(context) }, hue = Hue.Blue)
             }
             SectionTitle(stringResource(R.string.legal))
             Group {
-                ListRow(Icons.Rounded.Description, stringResource(R.string.terms), onClick = { uri.openUri(Api.site + "/terms") })
+                ListRow(Icons.Rounded.Description, stringResource(R.string.terms), onClick = { uri.openUri(Api.site + "/terms") }, hue = Hue.Slate)
                 GroupDivider()
-                ListRow(Icons.Rounded.PrivacyTip, stringResource(R.string.privacy), onClick = { uri.openUri(Api.site + "/privacy") })
+                ListRow(Icons.Rounded.PrivacyTip, stringResource(R.string.privacy), onClick = { uri.openUri(Api.site + "/privacy") }, hue = Hue.Green)
                 GroupDivider()
-                ListRow(Icons.Rounded.Code, stringResource(R.string.open_source), onClick = { go(Routes.LICENSES) })
+                ListRow(Icons.Rounded.Code, stringResource(R.string.open_source), onClick = { go(Routes.LICENSES) }, hue = Hue.Violet)
             }
             Text(
                 stringResource(R.string.package_line, context.packageName),
@@ -131,15 +132,15 @@ fun LicensesScreen(onBack: () -> Unit) {
     }
 }
 
-/** After some real use, ask once for a rating on Myket. Never on the first days, never twice in a month. */
+/** After some real use, ask once for a rating in the store the app came from. Only once, ever. */
 @Composable
 fun RatePrompt() {
     val context = LocalContext.current
     var show by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        val month = 30L * 24 * 3600 * 1000
         val now = System.currentTimeMillis()
-        if (Store.hasMyket(context) && Prefs.launches >= 6 && now - Prefs.askedRating > month) {
+        // Store rules: ask at most once, never with a reward, and never again after that.
+        if (Store.available(context) && Prefs.launches >= 6 && Prefs.askedRating == 0L) {
             Prefs.askedRating = now
             show = true
         }

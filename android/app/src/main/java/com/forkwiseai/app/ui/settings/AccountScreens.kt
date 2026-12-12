@@ -71,6 +71,7 @@ import com.forkwiseai.app.ui.components.Centered
 import com.forkwiseai.app.ui.components.Empty
 import com.forkwiseai.app.ui.components.Group
 import com.forkwiseai.app.ui.components.GroupDivider
+import com.forkwiseai.app.ui.components.Hue
 import com.forkwiseai.app.ui.components.ListRow
 import com.forkwiseai.app.ui.components.Page
 import com.forkwiseai.app.ui.components.PrimaryButton
@@ -114,9 +115,9 @@ fun SecurityScreen(onBack: () -> Unit) {
     Page(stringResource(R.string.security), onBack) { padding ->
         Centered(Modifier.padding(padding).verticalScroll(rememberScrollState()).navigationBarsPadding()) {
             Group {
-                ListRow(Icons.Rounded.Password, stringResource(R.string.change_password), onClick = { password = true })
+                ListRow(Icons.Rounded.Password, stringResource(R.string.change_password), onClick = { password = true }, hue = Hue.Amber)
                 GroupDivider()
-                ToggleRow(Icons.Rounded.PhonelinkLock, stringResource(R.string.two_step_title), stringResource(R.string.two_step_hint), twoStep) { on ->
+                ToggleRow(Icons.Rounded.PhonelinkLock, stringResource(R.string.two_step_title), stringResource(R.string.two_step_hint), twoStep, hue = Hue.Green) { on ->
                     if (on) scope.launch { attempt { setup = Api.post("/api/auth/2fa/setup") } } else disabling = true
                 }
             }
@@ -141,11 +142,11 @@ fun SecurityScreen(onBack: () -> Unit) {
             }
             Spacer(Modifier.height(16.dp))
             Group {
-                ListRow(Icons.AutoMirrored.Rounded.Logout, stringResource(R.string.sign_out_others), onClick = { scope.launch { if (attempt { Api.post("/api/auth/sign-out-others") }) { Toasts.show(done); reload++ } } })
+                ListRow(Icons.AutoMirrored.Rounded.Logout, stringResource(R.string.sign_out_others), onClick = { scope.launch { if (attempt { Api.post("/api/auth/sign-out-others") }) { Toasts.show(done); reload++ } } }, hue = Hue.Red)
             }
             Spacer(Modifier.height(16.dp))
             Group {
-                ListRow(Icons.Rounded.DeleteForever, stringResource(R.string.delete_account), tint = extra.danger, onClick = { deleting = true })
+                ListRow(Icons.Rounded.DeleteForever, stringResource(R.string.delete_account), tint = extra.danger, onClick = { deleting = true }, hue = Hue.Red)
             }
             Spacer(Modifier.height(32.dp))
         }
@@ -336,7 +337,7 @@ fun KeysScreen(onBack: () -> Unit) {
             if (!list.isNullOrEmpty()) Group {
                 list.forEachIndexed { index, row ->
                     if (index > 0) GroupDivider()
-                    ToggleRow(Icons.Rounded.Key, row.str("name"), row["models"].arr().joinToString(", ") { (it as JsonPrimitive).content } + " · " + row.str("key_hint"), row.bool("enabled")) { on ->
+                    ToggleRow(Icons.Rounded.Key, row.str("name"), row["models"].arr().joinToString(", ") { (it as JsonPrimitive).content } + " · " + row.str("key_hint"), row.bool("enabled"), hue = Hue.Amber) { on ->
                         scope.launch { if (attempt { Api.patch("/api/providers/" + row.str("id"), jsonOf("enabled" to on)) }) { reload++; Account.refreshModels() } }
                     }
                     ListRow(null, stringResource(R.string.remove), tint = extra.danger, onClick = {
@@ -411,7 +412,7 @@ fun SecretsScreen(onBack: () -> Unit) {
                             IconButton(onClick = { scope.launch { if (attempt { Api.delete("/api/secrets/" + row.str("id")) }) reload++ } }) {
                                 Icon(Icons.Rounded.Delete, stringResource(R.string.delete), tint = extra.subtle)
                             }
-                        })
+                        }, hue = Hue.Slate)
                     }
                 }
             }
@@ -464,9 +465,9 @@ fun ConnectionsScreen(onBack: () -> Unit) {
                 Spacer(Modifier.height(16.dp))
             }
             Group {
-                ListRow(Icons.Rounded.Code, stringResource(R.string.connect_github), stringResource(R.string.connect_with_token), onClick = { adding = "github" })
+                ListRow(Icons.Rounded.Code, stringResource(R.string.connect_github), stringResource(R.string.connect_with_token), onClick = { adding = "github" }, hue = Hue.Violet)
                 GroupDivider()
-                ListRow(Icons.Rounded.Cloud, stringResource(R.string.connect_cloudflare), stringResource(R.string.connect_with_token), onClick = { adding = "cloudflare" })
+                ListRow(Icons.Rounded.Cloud, stringResource(R.string.connect_cloudflare), stringResource(R.string.connect_with_token), onClick = { adding = "cloudflare" }, hue = Hue.Orange)
             }
         }
     }

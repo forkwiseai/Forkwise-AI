@@ -13,6 +13,7 @@
 
     <queries>
         <package android:name="ir.mservices.market" />
+        <package android:name="com.farsitel.bazaar" />
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>

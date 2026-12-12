@@ -83,7 +83,10 @@ import com.forkwiseai.app.ui.components.Centered
 import com.forkwiseai.app.ui.components.Empty
 import com.forkwiseai.app.ui.components.Group
 import com.forkwiseai.app.ui.components.GroupDivider
+import com.forkwiseai.app.ui.components.Hue
 import com.forkwiseai.app.ui.components.ListRow
+import com.forkwiseai.app.ui.components.PluginFallback
+import com.forkwiseai.app.ui.components.lookFor
 import com.forkwiseai.app.ui.components.Page
 import com.forkwiseai.app.ui.components.Pill
 import com.forkwiseai.app.ui.components.PrimaryButton
@@ -122,7 +125,7 @@ fun ProjectsScreen(onBack: () -> Unit, go: (String) -> Unit) {
             if (!list.isNullOrEmpty()) Group {
                 list.forEachIndexed { index, row ->
                     if (index > 0) GroupDivider()
-                    ListRow(Icons.Rounded.Folder, row.str("name"), row.str("description").ifBlank { null }, value = row.long("chats").toString(), onClick = { go(com.forkwiseai.app.ui.Routes.project(row.str("id"))) })
+                    ListRow(Icons.Rounded.Folder, row.str("name"), row.str("description").ifBlank { null }, value = row.long("chats").toString(), onClick = { go(com.forkwiseai.app.ui.Routes.project(row.str("id"))) }, hue = Hue.of(row.str("name")))
                 }
             }
             Spacer(Modifier.height(96.dp))
@@ -188,7 +191,7 @@ fun ProjectScreen(id: String, onBack: () -> Unit, openChat: (String) -> Unit, ne
                 Group {
                     mine.forEachIndexed { index, chat ->
                         if (index > 0) GroupDivider()
-                        ListRow(Icons.Rounded.ChatBubbleOutline, chat.title.ifBlank { stringResource(R.string.new_chat) }, onClick = { openChat(chat.id) })
+                        ListRow(Icons.Rounded.ChatBubbleOutline, chat.title.ifBlank { stringResource(R.string.new_chat) }, onClick = { openChat(chat.id) }, hue = Hue.Slate)
                     }
                 }
             }
@@ -229,7 +232,8 @@ fun SkillsScreen(onBack: () -> Unit) {
                 Group {
                     mine.forEachIndexed { index, skill ->
                         if (index > 0) GroupDivider()
-                        ToggleRow(Icons.Rounded.AutoAwesome, skill.str("name"), skill.str("description"), skill.bool("enabled")) { on ->
+                        val look = lookFor(skill.str("name"), skill.str("description"))
+                        ToggleRow(look.icon, skill.str("name"), skill.str("description"), skill.bool("enabled"), hue = look.hue) { on ->
                             scope.launch { if (attempt { Api.patch("/api/skills/" + skill.str("id"), jsonOf("enabled" to on)) }) reload++ }
                         }
                     }
@@ -240,7 +244,8 @@ fun SkillsScreen(onBack: () -> Unit) {
                 Group {
                     builtin.forEachIndexed { index, skill ->
                         if (index > 0) GroupDivider()
-                        ListRow(Icons.Rounded.AutoAwesome, skill.str("title").ifBlank { skill.str("name") }, skill.str("description"))
+                        val look = lookFor(skill.str("name"), skill.str("title"), skill.str("description"))
+                        ListRow(look.icon, skill.str("title").ifBlank { skill.str("name") }, skill.str("description"), hue = look.hue)
                     }
                 }
             }
@@ -293,10 +298,12 @@ fun PluginsScreen(onBack: () -> Unit) {
                 items.filter { category.isEmpty() || it.str("category") == category }.forEachIndexed { index, item ->
                     if (index > 0) GroupDivider()
                     val installed = item.bool("installed")
+                    val look = lookFor(item.str("name"), item.str("category"), item.str("summary"), fallback = PluginFallback)
                     ListRow(
-                        Icons.Rounded.Extension,
+                        look.icon,
                         item.str("name"),
                         item.str("summary"),
+                        hue = look.hue,
                         trailing = {
                             if (installed) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -340,6 +347,9 @@ fun AutomationsScreen(onBack: () -> Unit) {
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        val look = lookFor(row.str("name"), row.str("prompt"), fallback = Icons.Rounded.Schedule)
+                        com.forkwiseai.app.ui.components.IconTile(look.icon, look.hue)
+                        androidx.compose.foundation.layout.Spacer(Modifier.size(12.dp))
                         Text(row.str("name").ifBlank { row.str("prompt").take(40) }, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Badge(stringResource(if (row.bool("enabled")) R.string.active else R.string.paused), if (row.bool("enabled")) extra.success else extra.subtle)
                     }

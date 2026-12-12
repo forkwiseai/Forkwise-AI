@@ -235,7 +235,7 @@
     <string name="about_text">فورک‌وایز یک مهندس هوشمند است که پروژه‌های واقعی را برنامه‌ریزی می‌کند، می‌سازد، اجرا می‌کند و بررسی می‌کند و پیش از اعلام پایان کار، درستی‌اش را ثابت می‌کند.</string>
     <string name="developer">توسعه‌دهنده</string>
     <string name="developer_name">هومان خدادادی</string>
-    <string name="publisher">عرضه‌کننده در مایکت</string>
+    <string name="publisher">عرضه‌کننده</string>
     <string name="publisher_name">مهروش علیدوستی شهرکی</string>
     <string name="website">وب‌سایت</string>
     <string name="contact">تماس</string>
@@ -299,7 +299,6 @@
     <string name="kind_videos">ویدیوها</string>
     <string name="legal">حقوقی</string>
     <string name="made_by">سازندگان</string>
-    <string name="myket">مایکت</string>
     <string name="no_authenticator">برنامهٔ احراز هویت پیدا نشد. کلید زیر را دستی در برنامه‌تان وارد کنید.</string>
     <string name="open_authenticator">باز کردن برنامهٔ احراز هویت</string>
     <string name="package_line">بستهٔ %1$s</string>
@@ -320,4 +319,7 @@
     <string name="usage_week">این هفته</string>
     <string name="used_percent">%1$d%% مصرف‌شده</string>
     <string name="voice_sample">سلام، صدای من این‌طوری است. هر وقت خواستید با من حرف بزنید.</string>
+    <string name="skills_pick_hint">تا ۵ مهارت انتخاب کنید. فورک‌وایز در این پیام از آن‌ها پیروی می‌کند.</string>
+    <string name="store_myket">مایکت</string>
+    <string name="store_bazaar">کافه‌بازار</string>
 </resources>

@@ -92,7 +92,9 @@ import com.forkwiseai.app.ui.chat.ChatPane
 import com.forkwiseai.app.ui.chat.Composer
 import com.forkwiseai.app.ui.chat.Draft
 import com.forkwiseai.app.ui.chat.ModelSheet
+import com.forkwiseai.app.ui.components.Hue
 import com.forkwiseai.app.ui.components.ReadableWidth
+import com.forkwiseai.app.ui.components.color
 import com.forkwiseai.app.ui.components.haptic
 import com.forkwiseai.app.ui.more.RatePrompt
 import com.forkwiseai.app.ui.theme.extra
@@ -237,7 +239,7 @@ private fun Main(
                     onNew = onNew,
                     onModel = { modelSheet = true },
                     onMode = { mode = it },
-                    send = { draft, voice -> session.sendDraft(draft.text, draft.files, model, mode, effort, voice) { Toasts.show(it) } },
+                    send = { draft, voice -> session.sendDraft(draft.text, draft.files, model, mode, effort, voice, draft.skills) { Toasts.show(it) } },
                     onVoice = { go(Routes.voice(id)) },
                     onDeleted = onDeleted,
                     openChat = openChat,
@@ -290,7 +292,7 @@ fun TopBar(title: String, wide: Boolean, onMenu: () -> Unit, onNew: (() -> Unit)
     }
 }
 
-private data class Suggestion(val icon: ImageVector, val title: Int, val prompt: Int)
+private data class Suggestion(val icon: ImageVector, val title: Int, val prompt: Int, val hue: Hue)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -306,12 +308,12 @@ private fun Welcome(modifier: Modifier, onSuggestion: (String) -> Unit) {
     }
     val context = LocalContext.current
     val suggestions = listOf(
-        Suggestion(Icons.Rounded.Apps, R.string.suggest_app, R.string.suggest_app_prompt),
-        Suggestion(Icons.Rounded.Language, R.string.suggest_site, R.string.suggest_site_prompt),
-        Suggestion(Icons.Rounded.TravelExplore, R.string.suggest_research, R.string.suggest_research_prompt),
-        Suggestion(Icons.Rounded.Movie, R.string.suggest_video, R.string.suggest_video_prompt),
-        Suggestion(Icons.Rounded.SportsEsports, R.string.suggest_game, R.string.suggest_game_prompt),
-        Suggestion(Icons.Rounded.Schedule, R.string.suggest_automate, R.string.suggest_automate_prompt),
+        Suggestion(Icons.Rounded.Apps, R.string.suggest_app, R.string.suggest_app_prompt, Hue.Blue),
+        Suggestion(Icons.Rounded.Language, R.string.suggest_site, R.string.suggest_site_prompt, Hue.Teal),
+        Suggestion(Icons.Rounded.TravelExplore, R.string.suggest_research, R.string.suggest_research_prompt, Hue.Violet),
+        Suggestion(Icons.Rounded.Movie, R.string.suggest_video, R.string.suggest_video_prompt, Hue.Pink),
+        Suggestion(Icons.Rounded.SportsEsports, R.string.suggest_game, R.string.suggest_game_prompt, Hue.Orange),
+        Suggestion(Icons.Rounded.Schedule, R.string.suggest_automate, R.string.suggest_automate_prompt, Hue.Green),
     )
     Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Column(Modifier.widthIn(max = ReadableWidth).padding(horizontal = 24.dp)) {
@@ -329,7 +331,7 @@ private fun Welcome(modifier: Modifier, onSuggestion: (String) -> Unit) {
                             .padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(item.icon, null, tint = extra.subtle, modifier = Modifier.size(18.dp))
+                        Icon(item.icon, null, tint = item.hue.color(), modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(stringResource(item.title), style = MaterialTheme.typography.labelLarge)
                     }
