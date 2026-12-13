@@ -726,6 +726,27 @@ def learn_limit(model, text):
     return 0
 
 
+# The largest request a model's provider accepts at all, learned from its refusals. Free tiers cap tokens per
+# minute below the size of one agent turn (Groq's free gpt-oss-120b: 8000), so every step was sent there, refused
+# and only then sent on to a slower model. Now a request that cannot fit goes straight to a model it fits.
+REQUEST_CAP = {}
+PER_MINUTE = re.compile(r"(?:tokens per minute|TPM)[^0-9]{0,40}limit[^0-9]{0,4}(\d{3,8})[^0-9]{1,12}requested[^0-9]{0,4}(\d{3,8})", re.I)
+
+
+def learn_request_cap(model, text):
+    found = PER_MINUTE.search(text or "")
+    if not found:
+        return 0
+    cap = int(found.group(1))
+    REQUEST_CAP[model["key"]] = cap
+    return cap
+
+
+def fits_request(model, need):
+    cap = REQUEST_CAP.get(model["key"])
+    return not cap or need + 1500 <= cap
+
+
 def is_overflow(text):
     lowered = text.lower()
     if status_of(text) == 413:
@@ -792,6 +813,25 @@ def health_of(key):
     return HEALTH.get(key, 0.0)
 
 
+# Tokens a second each model really writes, as a moving average over its answers.
+SPEED = {}
+
+
+def record_speed(key, tokens, seconds):
+    if tokens < 80 or seconds <= 0.2:
+        return
+    rate = tokens / seconds
+    old = SPEED.get(key)
+    SPEED[key] = rate if old is None else old + 0.3 * (rate - old)
+
+
+def speed_step(key):
+    """0 for unknown or under 25 tokens a second, then one step per doubling."""
+    import math
+    rate = SPEED.get(key) or 0
+    return 0 if rate < 25 else int(math.log2(rate / 25)) + 1
+
+
 def candidates_for(model):
     # A person's own API never falls back to the server's models: errors with their key should show.
     if model.get("own"):
@@ -822,7 +862,9 @@ def candidates_for(model):
     # inside each group. Sorting by the raw moving average reshuffled the backups after every turn, so one task
     # hopped across many models (each with its own style) and waited for each new one to start.
     rank = {"capable": 0, "unknown": 1, "weak": 2}
-    rest.sort(key=lambda item: (health_of(item["key"]) > DEMOTE_ABOVE, rank.get(capability.verdict(item["key"]), 1)))
+    # Inside each group the faster model goes first (in coarse steps, so the order does not shuffle every turn):
+    # a backup that writes 300 tokens a second finishes a step before one at 20 has started its thinking.
+    rest.sort(key=lambda item: (health_of(item["key"]) > DEMOTE_ABOVE, rank.get(capability.verdict(item["key"]), 1), -speed_step(item["key"])))
     return first + rest + waiting
 
 
@@ -857,12 +899,16 @@ async def stream_chat(model, messages, tools=None, on_delta=None, max_tokens=160
         room = real_context(item) - need - 500
         if room < MIN_ANSWER_ROOM and not last_one:
             continue
+        if not fits_request(item, need) and not last_one:
+            continue
         if item["key"] != model["key"] and on_delta:
             # Tell the person now, not after the whole answer, so a long wait has a reason.
             held = availability.state(model["key"]) or held
             await on_delta("switch", {"label": item.get("label") or item["key"], "from": model.get("label") or model["key"], "reason": availability.note_for(model, held) if held else ""})
         try:
+            began = time.time()
             answer = await stream_single(item, messages, tools, watched, fit_output(max_tokens, room), temperature, stop_flag, 5 if last_one else 2, effort, None if last_one else BACKUP_WAIT)
+            record_speed(item["key"], (answer.get("usage") or {}).get("completion_tokens") or 0, time.time() - began)
             availability.clear(item["key"])
             answer["model_key"] = item["key"]
             if item["key"] != model["key"]:
@@ -879,6 +925,9 @@ async def stream_chat(model, messages, tools=None, on_delta=None, max_tokens=160
                 COOLDOWNS[item["key"]] = time.time() + availability.HOLD[reason]
                 print("MODEL FAILOVER unavailable", item["key"], reason, text[:160], flush=True)
                 moving_on = True
+            elif learn_request_cap(item, text):
+                print("MODEL FAILOVER request too large for its per-minute limit", item["key"], REQUEST_CAP.get(item["key"]), flush=True)
+                moving_on = not last_one
             elif is_overflow(text):
                 learn_limit(item, text)
                 moving_on = not last_one
@@ -899,6 +948,19 @@ async def stream_chat(model, messages, tools=None, on_delta=None, max_tokens=160
     if last is not None:
         raise last
     raise ModelError("The model did not answer.")
+
+
+def default_temperature(model, rtl=False):
+    """Sampling for agent turns. Open-weight models served cheaply drift at the providers' default of 1.0: in
+    Persian they drop Chinese, Hindi and Cyrillic words into sentences and loop in their thinking. A cooler
+    setting keeps them on track; closed models and a person's own key keep the provider's default."""
+    if not model or model.get("own"):
+        return None
+    from app import pricing
+    lowered = (model.get("id") or "").lower()
+    if "gemini" in lowered or pricing.model_tier(model.get("id", ""), model) not in ("free", "open"):
+        return None
+    return 0.5 if rtl else 0.6
 
 
 def fit_output(max_tokens, room):

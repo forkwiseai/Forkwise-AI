@@ -166,7 +166,7 @@ def pdf_problems(path):
         return []
     empty = [index + 1 for index, text in enumerate(pages) if len(text.strip()) < 15]
     if len(empty) / len(pages) > 1 - MIN_TEXT_PAGES:
-        return ["The PDF has no text layer on " + str(len(empty)) + " of " + str(len(pages)) + " pages (pages " + ", ".join(str(n) for n in empty[:12]) + "). Text was flattened into pictures, so it cannot be selected or searched. Build the PDF from real text, for example with reportlab, or HTML printed to PDF, and keep pictures only for pictures."]
+        return ["The PDF has no text layer on " + str(len(empty)) + " of " + str(len(pages)) + " pages (pages " + ", ".join(str(n) for n in empty[:12]) + "). Text was flattened into pictures, so it cannot be selected or searched. Build the PDF from real text, for example Markdown printed with pagekit (python3 .forkwise/pagekit.py pdf report.md report.pdf), and keep pictures only for pictures."]
     return []
 
 

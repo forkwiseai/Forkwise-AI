@@ -1523,7 +1523,46 @@ async def image_pollinations(prompt_text, width, height):
     return reply.content, ""
 
 
-IMAGE_PROVIDERS = {"cloudflare": image_cloudflare, "openai": image_openai, "pollinations": image_pollinations}
+async def image_huggingface(prompt_text, width, height):
+    token = config.text("HF_TOKEN") or config.text("HUGGINGFACE_TOKEN")
+    if not token:
+        return None, "no Hugging Face token"
+    model = config.text("HF_IMAGE_MODEL", "black-forest-labs/FLUX.1-schnell")
+    url = "https://router.huggingface.co/hf-inference/models/" + model
+    async with httpx.AsyncClient(timeout=180) as client:
+        reply = await client.post(url, headers={"Authorization": "Bearer " + token, "Accept": "image/jpeg"},
+                                  json={"inputs": prompt_text[:1500], "parameters": {"width": width, "height": height}})
+    if reply.status_code >= 300 or not reply.headers.get("content-type", "").startswith("image/"):
+        return None, "Hugging Face answered " + str(reply.status_code) + ": " + reply.text[:120]
+    return reply.content, ""
+
+
+IMAGE_PROVIDERS = {"cloudflare": image_cloudflare, "openai": image_openai, "pollinations": image_pollinations, "huggingface": image_huggingface}
+# A provider that said no is not asked again until it can say yes: a used-up daily allowance until the next UTC
+# day, a missing key for an hour, a busy service for five minutes. One task asked three used-up services for five
+# pictures, one after another, before it gave up on pictures.
+IMAGE_COOL = {}
+
+
+def image_cooldown(why):
+    lowered = (why or "").lower()
+    now = time.time()
+    if any(word in lowered for word in ("daily", "allocation", "quota", "402", "credit", "exhausted", "limit")):
+        return (int(now // 86400) + 1) * 86400 + 60
+    if any(word in lowered for word in ("no openai key", "not set up", "no hugging face token", "401", "403")):
+        return now + 3600
+    return now + 300
+
+
+def images_ready():
+    """The image providers that may be asked now."""
+    order = [name.strip() for name in config.text("IMAGE_PROVIDERS", "cloudflare,openai,huggingface,pollinations").split(",") if name.strip() in IMAGE_PROVIDERS]
+    return [name for name in order if IMAGE_COOL.get(name, 0) <= time.time()]
+
+
+IMAGES_DOWN = ("Pictures cannot be made right now, so do not call generate_image again in this task. Make the visuals with "
+               "code instead: inline SVG illustrations and diagrams, CSS gradients and shapes, icons, and charts. Tell the user "
+               "in one line that the image service is busy and the visuals were drawn instead.")
 
 
 async def generate_image(run, args):
@@ -1532,20 +1571,23 @@ async def generate_image(run, args):
         return result("Describe the image in the prompt.", ok=False)
     ratio = str(args.get("size") or "").strip()
     width, height = {"portrait": (768, 1344), "9:16": (768, 1344), "landscape": (1344, 768), "16:9": (1344, 768), "square": (1024, 1024), "1:1": (1024, 1024)}.get(ratio, (1024, 1024))
-    order = [name.strip() for name in config.text("IMAGE_PROVIDERS", "cloudflare,openai,pollinations").split(",") if name.strip() in IMAGE_PROVIDERS]
+    order = images_ready()
+    if not order:
+        return result(IMAGES_DOWN, ok=False, meta={"images_down": True})
     data = None
     failures = []
     for name in order:
         try:
             data, why = await IMAGE_PROVIDERS[name](prompt_text, width, height)
         except Exception as problem:
-            data, why = None, str(problem)[:160]
+            data, why = None, str(problem)[:160] or type(problem).__name__
         if data and len(data) > 1000:
             break
         data = None
-        failures.append(name + ": " + why)
+        IMAGE_COOL[name] = image_cooldown(why)
+        failures.append(name + ": " + why[:120])
     if data is None:
-        return result("No image service could make this image (" + "; ".join(failures) + "). Tell the user, and draw it with SVG or code if that is good enough.", ok=False)
+        return result("No image service could make this image (" + "; ".join(failures) + "). " + IMAGES_DOWN, ok=False, meta={"images_down": True})
     path = (args.get("path") or "").strip()
     if path == "":
         slug = re.sub(r"[^a-z0-9]+", "-", prompt_text.lower())[:40].strip("-") or "image"
@@ -1657,15 +1699,19 @@ async def save_skill(run, args):
     return result("Saved the skill " + name + ".", meta={"skill": name})
 
 
+DOCUMENT_KITS = ("deckkit.py", "slidekit.py", "pagekit.py")
+
+
 def install_deckkit(run):
-    """Copies the animation helper into the project, so decks work even in a sandbox built before it existed."""
-    source = config.ROOT / "sandbox" / "deckkit.py"
-    try:
-        target = sandbox.host_root(run.wid) / ".forkwise" / "deckkit.py"
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
-    except OSError:
-        pass
+    """Copies the deck and document helpers into the project, so they work even in a sandbox built before they existed."""
+    for name in DOCUMENT_KITS:
+        source = config.ROOT / "sandbox" / name
+        try:
+            target = sandbox.host_root(run.wid) / ".forkwise" / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
+        except OSError:
+            pass
 
 
 async def check_project(run, args):

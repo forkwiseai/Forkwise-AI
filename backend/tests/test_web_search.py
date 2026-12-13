@@ -19,7 +19,7 @@ def test_second_attempt_uses_key_words(monkeypatch):
             return []
         return [{"title": "قیمت دلار", "url": "https://example.ir/dollar", "snippet": "قیمت دلار امروز"}]
 
-    for name in ("duckduckgo", "duckduckgo_lite", "bing", "mojeek", "wikipedia"):
+    for name in ("duckduckgo", "duckduckgo_lite", "bing", "yahoo", "brave_page", "mojeek", "wikipedia"):
         monkeypatch.setattr(web, name, picky)
     found = asyncio.run(web.search("لطفا بگو قیمت دلار امروز در بازار آزاد ایران چقدر است"))
     assert found and found[0]["url"] == "https://example.ir/dollar"
@@ -30,7 +30,7 @@ def test_error_gives_next_steps(monkeypatch):
     async def none(query):
         return []
 
-    for name in ("duckduckgo", "duckduckgo_lite", "bing", "mojeek", "wikipedia"):
+    for name in ("duckduckgo", "duckduckgo_lite", "bing", "yahoo", "brave_page", "mojeek", "wikipedia"):
         monkeypatch.setattr(web, name, none)
     try:
         asyncio.run(web.search("قیمت دلار"))

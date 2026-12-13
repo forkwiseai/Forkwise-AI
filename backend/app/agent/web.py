@@ -217,6 +217,88 @@ async def bing(query):
     return results
 
 
+def yahoo_target(url):
+    """Yahoo wraps result links as r.search.yahoo.com/.../RU=<target>/RK=...; returns the real address."""
+    found = re.search(r"/RU=([^/]+)/R[KS]=", url)
+    return unquote(found.group(1)) if found else url
+
+
+async def yahoo(query):
+    """Yahoo's results page (Bing's index) is plain HTML and rarely shows a robot check to a server."""
+    response = await get("https://search.yahoo.com/search", params={"p": query, "ei": "UTF-8"})
+    results = []
+    if response.status_code != 200:
+        return results
+    for block in re.split(r'<div class="[^"]*\balgo\b', response.text)[1:12]:
+        link = re.search(r'<a[^>]*href="([^"]+)"[^>]*>', block)
+        title = re.search(r"<h3[^>]*>(.*?)</h3>", block, re.S)
+        snippet = re.search(r'<div class="compText[^"]*"[^>]*>(.*?)</div>', block, re.S)
+        if not link or not title:
+            continue
+        url = yahoo_target(html.unescape(link.group(1)))
+        if url.startswith("http") and "yahoo.com" not in urlparse(url).netloc:
+            results.append({"title": clean(title.group(1)), "url": url, "snippet": clean(snippet.group(1)) if snippet else ""})
+    return results
+
+
+async def brave_page(query):
+    """Brave's own index through its results page, for servers without a Brave API key."""
+    response = await get("https://search.brave.com/search", params={"q": query, "source": "web"})
+    results = []
+    if response.status_code != 200:
+        return results
+    for block in re.split(r'<div class="snippet\b', response.text)[1:14]:
+        if 'data-type="web"' not in block[:400]:
+            continue
+        link = re.search(r'<a[^>]*href="(https?://[^"]+)"', block)
+        title = re.search(r'<div class="[^"]*title[^"]*"[^>]*>(.*?)</div>', block, re.S)
+        snippet = re.search(r'<div class="[^"]*(?:snippet-description|description|content)[^"]*"[^>]*>(.*?)</div>', block, re.S)
+        if not link or "brave.com" in urlparse(link.group(1)).netloc:
+            continue
+        results.append({"title": clean(title.group(1)) if title else link.group(1), "url": html.unescape(link.group(1)), "snippet": clean(snippet.group(1)) if snippet else ""})
+    return results
+
+
+def gemini_key():
+    """A Google AI Studio key among the server's models (its free tier includes Google Search grounding), or ("", "")."""
+    for model in config.MODELS:
+        if "generativelanguage.googleapis.com" in (model.get("url") or "") and model.get("api_key"):
+            return model["api_key"], (model.get("id") or "").split("/")[-1]
+    return "", ""
+
+
+async def gemini_search(query):
+    """Google Search through Gemini's grounding. Used when the scraped engines find nothing about the query: from
+    some servers they answer every search with unrelated pages."""
+    key, model_id = gemini_key()
+    if not key:
+        return []
+    model_id = config.text("GROUNDING_MODEL", "") or (model_id if "flash" in model_id else "gemini-2.5-flash")
+    body = {"contents": [{"role": "user", "parts": [{"text": "Search the web for: " + query + "\nList the most relevant pages and say in two or three sentences what each one says about it."}]}],
+            "tools": [{"google_search": {}}]}
+    async with httpx.AsyncClient(timeout=45) as client:
+        response = await client.post("https://generativelanguage.googleapis.com/v1beta/models/" + model_id + ":generateContent", params={"key": key}, json=body)
+    if response.status_code != 200:
+        raise RuntimeError("Gemini search answered " + str(response.status_code))
+    candidate = ((response.json().get("candidates") or [{}])[0]) or {}
+    grounding = candidate.get("groundingMetadata") or {}
+    chunks = grounding.get("groundingChunks") or []
+    said = {}
+    for support in grounding.get("groundingSupports") or []:
+        text = ((support.get("segment") or {}).get("text") or "").strip()
+        for index in support.get("groundingChunkIndices") or []:
+            if text and len(said.get(index, "")) < 400:
+                said[index] = (said.get(index, "") + " " + text).strip()
+    answer = " ".join(part.get("text", "") for part in ((candidate.get("content") or {}).get("parts") or []))
+    results = []
+    for index, chunk in enumerate(chunks[:10]):
+        web_item = chunk.get("web") or {}
+        if not web_item.get("uri"):
+            continue
+        results.append({"title": web_item.get("title") or web_item["uri"], "url": web_item["uri"], "snippet": said.get(index) or clean(answer)[:300]})
+    return results
+
+
 async def wikipedia(query):
     """Encyclopedia hits in the query's language: few, but almost never off-topic. A whole question finds nothing
     there, so it searches with the key words, then with the longest one."""
@@ -358,11 +440,11 @@ async def search(query):
         engines.append(brave)
     if is_news(query):
         engines.append(google_news)
-    engines.extend([duckduckgo, duckduckgo_lite, bing, mojeek, wikipedia])
+    engines.extend([duckduckgo, duckduckgo_lite, bing, yahoo, brave_page, mojeek, wikipedia])
     problems = []
 
     async def run(engine, text):
-        if engine not in (serper, tavily, brave, searxng):
+        if engine not in (serper, tavily, brave, searxng, gemini_search):
             # Search pages scraped without an API ignore or misread quotes, OR, site: and long lists of terms, and
             # answer with unrelated pages; plain key words work.
             text = plain_query(text) or text
@@ -389,6 +471,15 @@ async def search(query):
         if results:
             unrelated = True
             results = []
+    if not results and gemini_key()[0]:
+        # The scraped engines gave nothing about the query: ask Google through Gemini's search grounding.
+        try:
+            found = await asyncio.wait_for(gemini_search(plain_query(query) or query), timeout=50)
+        except Exception as problem:
+            found = []
+            problems.append("gemini: " + (str(problem)[:80] or type(problem).__name__))
+        if found:
+            return found[:10]
     if results:
         return results[:10]
     if unrelated:
@@ -410,12 +501,15 @@ def plain_query(query):
 
 
 def off_topic(query, results):
-    """True when not one of the top results mentions even a third of the query's key words."""
+    """True when not one of the top results mentions at least two of the query's key words (a quarter of a long query)."""
     wanted = list(dict.fromkeys(terms(plain_query(query) or query)))
     if len(wanted) < 3:
         return False
+    # At least two of the key words (a quarter of a long query): a junk page shares one at most by chance, and
+    # a good page on "PMBOK 7th edition principles domains" need not repeat every word of the query.
+    need = max(2, -(-len(wanted) // 4)) / len(wanted)
     best = max(coverage(wanted, entry) for entry in results[:10])
-    return best < 0.34
+    return best < need - 1e-9
 
 
 def public_host(host):
@@ -466,6 +560,37 @@ async def read_rendered(url):
     return response.text[:MAX_BYTES]
 
 
+BLOCKED_STATUS = (401, 403, 429, 451, 503)
+
+
+async def read_elsewhere(url, max_chars):
+    """The page read through the reader service or the Internet Archive, or None."""
+    try:
+        rendered = await read_rendered(url)
+    except Exception:
+        rendered = ""
+    body = rendered.split("Markdown Content:", 1)[-1].strip() if rendered else ""
+    if len(body) > 400 and not re.search(r"\b(403|forbidden|access denied|something unexpected happened)\b", body[:600], re.I):
+        found = re.search(r"^Title:\s*(.+)$", rendered, re.M)
+        return {"url": url, "status": 200, "title": clean(found.group(1)) if found else url,
+                "text": "[The site refused this server, so this was read through a reader service.]\n" + body[:max_chars]}
+    try:
+        async with httpx.AsyncClient(timeout=25, follow_redirects=True, headers={"User-Agent": AGENT}) as client:
+            snap = await client.get("https://archive.org/wayback/available", params={"url": url})
+            closest = ((snap.json().get("archived_snapshots") or {}).get("closest") or {}) if snap.status_code == 200 else {}
+            if closest.get("available") and closest.get("url"):
+                copy = await client.get(closest["url"].replace("/http", "id_/http", 1))
+                if copy.status_code == 200:
+                    title, text = page_text(copy.text[:MAX_BYTES])
+                    if len(text) > 400:
+                        when = closest.get("timestamp", "")[:8]
+                        return {"url": url, "status": 200, "title": title or url,
+                                "text": "[The site refused this server, so this is the Internet Archive copy from " + when + ".]\n" + text[:max_chars]}
+    except Exception:
+        pass
+    return None
+
+
 async def fetch(url, max_chars=20000):
     if not url.startswith("http"):
         url = "https://" + url
@@ -473,6 +598,12 @@ async def fetch(url, max_chars=20000):
     if parts.scheme not in ["http", "https"] or not parts.hostname:
         raise ValueError("Only http and https links can be opened.")
     response = await get_public(url)
+    if response.status_code in BLOCKED_STATUS:
+        # The site refuses this server (a country block, a bot wall, a rate limit). A reader service fetches it
+        # from elsewhere; failing that, the latest copy in the Internet Archive.
+        other = await read_elsewhere(url, max_chars)
+        if other is not None:
+            return other
     kind = response.headers.get("content-type", "")
     raw = response.content[:MAX_BYTES]
     text = raw.decode(response.encoding or "utf-8", "replace")

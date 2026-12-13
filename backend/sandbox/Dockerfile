@@ -24,6 +24,12 @@ RUN apt-get update \
     && (apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng tesseract-ocr-fas tesseract-ocr-ara || true) \
     && rm -rf /var/lib/apt/lists/*
 
+# Vazirmatn straight from its author when the distribution has no package for it: Persian documents, decks and
+# pages print with it (without it Chromium and LibreOffice fall back to a font that looks broken in Persian).
+RUN (fc-list | grep -qi vazirmatn) || ( mkdir -p /usr/share/fonts/truetype/vazirmatn \
+     && curl -fsSL -o /tmp/vazirmatn.zip https://github.com/rastikerdar/vazirmatn/releases/download/v33.003/vazirmatn-v33.003.zip \
+     && unzip -qj /tmp/vazirmatn.zip "fonts/ttf/*.ttf" -d /usr/share/fonts/truetype/vazirmatn && fc-cache -f ) || true; rm -f /tmp/vazirmatn.zip
+
 # Godot 4 for game projects: opened headless to import and check them. Optional, like the fonts above.
 RUN (curl -fsSL -o /tmp/godot.zip https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip \
      && unzip -q /tmp/godot.zip -d /opt/godot && ln -sf /opt/godot/Godot_v4.3-stable_linux.x86_64 /usr/local/bin/godot) || true; rm -f /tmp/godot.zip
@@ -43,6 +49,8 @@ RUN mkdir -p /home/agent /opt/forkwise /workspace && chmod 1777 /home/agent /wor
 COPY shot.py /opt/forkwise/shot.py
 COPY browser.py /opt/forkwise/browser.py
 COPY deckkit.py /opt/forkwise/deckkit.py
+COPY slidekit.py /opt/forkwise/slidekit.py
+COPY pagekit.py /opt/forkwise/pagekit.py
 ENV NODE_PATH=/usr/lib/node_modules
 COPY motion /opt/forkwise/motion
 COPY constraints.txt /opt/forkwise/constraints.txt

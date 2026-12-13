@@ -1,17 +1,35 @@
 ---
 name: presentations
-title: Animated PowerPoint decks
+title: Designed, animated PowerPoint decks
 category: Documents
-description: Build polished .pptx decks with real entrance animations and slide transitions (pptxgenjs or python-pptx plus deckkit), Persian/RTL text that renders, and a visual check of every slide before handing over. Use for any PowerPoint or slide deck.
+description: Build polished .pptx decks fast from a JSON outline with slidekit (themes, layouts, charts, Persian right to left, animations), check every slide, and hand over the deck with a PDF. Use for any PowerPoint or slide deck.
 ---
-# Animated PowerPoint decks
+# Designed, animated PowerPoint decks
 
-Neither pptxgenjs nor python-pptx can write animations, and hand-written animation XML is the most common reason a
-deck will not open ("PowerPoint found a problem with content") or opens with the animations silently removed. Use
-deckkit for every animation and transition. It is at /opt/forkwise/deckkit.py and also copied into
-/workspace/.forkwise/deckkit.py when this skill loads.
+## The fast, reliable way: slidekit (use it for every deck unless the user wants a design slidekit cannot make)
+You write the content; slidekit does the design. It is at /opt/forkwise/slidekit.py, and a copy is at
+/workspace/.forkwise/slidekit.py once this skill is loaded (use that path when /opt/forkwise has no copy).
+1. `python3 .forkwise/slidekit.py example` prints a complete outline. Write yours as deck.json in one write_file:
+   - "theme": midnight, ivory, ocean, forest, sunset or graphite (dark themes for keynotes, light for training and reports);
+     "footer": a short line shown on every slide. Persian text is detected and the whole deck is set right to left.
+   - "slides": a list; each has a "layout" and its fields:
+     cover {title, subtitle, note, image?} · section {number, title, subtitle} · bullets {title, kicker?, bullets[], image?}
+     · two_column {title, left {heading, bullets[]}, right {...}} · cards {title, cards [{title, text}] up to 12}
+     · stats {title, stats [{value, label}] 2-4, note?} · timeline {title, steps [{label, title, text}] 3-6}
+     · table {title, columns[], rows[[]]} · chart {title, chart {type bar|hbar|line|pie, labels[], series [{name, values[]}]}, text?}
+     · quote {quote, by} · image {title, image, caption} · closing {title, subtitle}. Any slide may have "notes" (speaker notes).
+   - Content rules: one idea per slide, a title that states the point, at most 6 short bullets, numbers as stats or
+     charts, lists of 4-12 named items as cards, steps and history as a timeline. 8-14 slides unless asked otherwise.
+     Mix layouts: never three bullets slides in a row.
+2. `python3 .forkwise/slidekit.py build deck.json deck.pptx` builds it with transitions and entrance animations and
+   prints any text that does not fit (shorten that text and build again; do not edit the .pptx by hand).
+3. `python3 .forkwise/slidekit.py preview deck.pptx` makes deck.pdf and slide-N.png. Open two or three of the PNGs
+   with read_file (the cover and the busiest slides) and fix what looks wrong in deck.json.
+4. Hand over both with show_file: deck.pptx and deck.pdf (the PDF keeps the Persian font on any computer).
+Pictures are optional: if generate_image works, put the path in "image" on cover, bullets or image slides.
 
-## 1. Plan the deck before writing code
+## Custom designs (only when slidekit cannot do what the user asked)
+### Plan the deck before writing code
 - One message per slide. The title states the point ("He led the 1979 education reform"), not a topic ("Education").
 - 6 to 12 slides unless the user asked otherwise. Cover, 1 slide per idea, closing slide.
 - Pick one look and keep it: a dark or light background, one accent colour, one display font and one body font.
@@ -19,7 +37,7 @@ deckkit for every animation and transition. It is at /opt/forkwise/deckkit.py an
 - Sizes: title 36-44 pt, body 18-24 pt, never below 14 pt. At most 5 short lines of body text per slide.
 - Layout grid: 0.6 inch margins, everything aligned to the same left/right edges. Leave space; do not fill every corner.
 
-## 2. Build the slides (choose one)
+### Build the slides (choose one)
 Node, best for designed layouts (shapes, gradients, image cards, charts):
 ```js
 const pptxgen = require("pptxgenjs");          // installed globally (NODE_PATH is set)
@@ -32,7 +50,7 @@ await pptx.writeFile({ fileName: "deck.pptx" });
 Python: python-pptx with the same rules. Add pictures and background shapes FIRST and text LAST: shapes are drawn in
 the order they are added, so a picture added after the text covers it.
 
-## 3. Add animations and transitions with deckkit (after the file exists)
+### Add animations and transitions with deckkit (after the file exists)
 ```python
 import sys; sys.path[:0] = ["/opt/forkwise", "/workspace/.forkwise"]
 from pptx import Presentation
@@ -53,7 +71,7 @@ list. Busy is not better: 2 to 4 animated groups per slide, 400-700 ms each, the
 deck. `python3 /opt/forkwise/deckkit.py animate deck.pptx --effect rise --transition fade` animates a whole deck in one go.
 For Persian text made with python-pptx call rtl(shape) on each text shape.
 
-## 4. Look at every slide before you answer
+### Look at every slide before you answer
 ```bash
 soffice --headless --convert-to pdf deck.pptx && pdftoppm -png -r 50 deck.pdf slide
 python3 /opt/forkwise/deckkit.py check deck.pptx

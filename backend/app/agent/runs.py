@@ -5,7 +5,7 @@ import time
 import traceback
 from app import db, config, pricing, plans
 from app.agent import weblint, verifier, toolcatalog, budget, capability, claims, engine, codecheck, agents, advisor
-from app.agent import llm, tools, specs, prompt, checkpoints, sandbox, integrations, local, leaks, venture
+from app.agent import llm, tools, specs, prompt, checkpoints, sandbox, integrations, local, leaks, venture, streamguard
 
 RUNS = {}
 ACTIVE = {}
@@ -203,7 +203,10 @@ def build_context(run):
             if meta.get("image"):
                 image_rows.append(row["id"])
     keep_images = image_rows[-KEEP_IMAGES:]
-    messages = [{"role": "system", "content": prompt.build(run.chat, run.user, run.project, run.local_notes, getattr(run, "request", "") or "", [spec["function"]["name"] for spec in (getattr(run, "tool_specs", None) or [])])}]
+    system = prompt.build(run.chat, run.user, run.project, run.local_notes, getattr(run, "request", "") or "", [spec["function"]["name"] for spec in (getattr(run, "tool_specs", None) or [])])
+    if not tools.images_ready():
+        system = system + "\n\nThe picture service (generate_image) is used up for today: do not call it. Draw every visual with code (inline SVG illustrations and diagrams, CSS shapes and gradients, icons, charts)."
+    messages = [{"role": "system", "content": system}]
     pending = []
     images = []
     for row in rows:
@@ -526,6 +529,15 @@ def retract(run, message_id, step):
     meta["retracted"] = True
     db.execute("UPDATE messages SET hidden = 1, meta = ? WHERE id = ?", (json.dumps(meta), message_id))
     run.emit("retract", {"id": message_id, "step": step})
+
+
+LOOP_NOTE = ("Your last turn got stuck repeating the same text, so it was stopped and nothing from it was kept. Do not think at length: "
+             "decide the next step in a few sentences and make one tool call. Put file contents straight into write_file, in parts of at "
+             "most about 250 lines (more: true, then append: true), never into your thinking.")
+GARBLED_FILE_NOTE = ("The file you were writing filled up with words in other alphabets (for example Chinese, Hindi or Cyrillic in the middle of "
+                     "Persian sentences), so the write was stopped and nothing was saved. Write it again in clean, natural Persian only: "
+                     "technical terms may stay in English in brackets, nothing else in another alphabet. Write it in parts of at most about "
+                     "250 lines (more: true, then append: true).")
 
 
 def ask_again(run, bad_key, why):
@@ -880,12 +892,56 @@ def reset_stream(run):
     run.leak_text = ""
     run.leak_sent = 0
     run.leak_blocked = False
+    run.reason_watch = streamguard.Watch()
+    run.args_watch = {}
+    run.text_watch = streamguard.Watch()
+
+
+def stop_bad_stream(run, step, why):
+    """The stream went bad (a loop, or stray alphabets in a file): stop paying for it and ask again."""
+    if getattr(run, "garbled", False):
+        return
+    run.garbled = True
+    run.garble_reason = why
+    run.leak_blocked = True
+    run.emit("text_reset", {"step": step})
+
+
+def watch_reasoning(run, step, data):
+    watch = getattr(run, "reason_watch", None)
+    if watch is None:
+        watch = run.reason_watch = streamguard.Watch()
+    if watch.add(data) and streamguard.thinking_loops(watch.text):
+        stop_bad_stream(run, step, "loop")
+
+
+def watch_arguments(run, step, index, data):
+    watches = getattr(run, "args_watch", None)
+    if watches is None:
+        watches = run.args_watch = {}
+    watch = watches.get(index)
+    if watch is None:
+        watch = watches[index] = streamguard.Watch(800)
+    if not watch.add(data):
+        return
+    if streamguard.arguments_loop(watch.text):
+        stop_bad_stream(run, step, "loop")
+    elif rtl_request(run) and garbled(watch.text, getattr(run, "request", "")):
+        stop_bad_stream(run, step, "garbled")
+
+
+def rtl_request(run):
+    return len(RTL_SCRIPT.findall(getattr(run, "request", "") or "")) >= 10
 
 
 def stream_text(run, step, data):
     if getattr(run, "leak_blocked", False):
         return
     run.leak_text = getattr(run, "leak_text", "") + data
+    watch = getattr(run, "text_watch", None)
+    if watch is not None and watch.add(data) and streamguard.thinking_loops(run.leak_text):
+        stop_bad_stream(run, step, "loop")
+        return
     if not getattr(run, "garbled", False) and len(run.leak_text) > 80 and garbled(run.leak_text, getattr(run, "request", "")):
         # Take it off the screen at once and stop paying for the rest of it; run_main asks again.
         run.garbled = True
@@ -968,11 +1024,15 @@ async def handle_delta(run, step, kind, data):
     elif kind == "text":
         stream_text(run, step, data)
     elif kind == "reasoning":
+        if getattr(run, "garbled", False):
+            return
         run.emit("reasoning", {"step": step, "text": data})
+        watch_reasoning(run, step, data)
     elif kind == "tool_name":
         run.emit("tool_draft", {"step": step, "index": data["index"], "name": data["name"]})
     elif kind == "tool_args":
         run.emit("tool_args", {"step": step, "index": data["index"], "delta": data["delta"]})
+        watch_arguments(run, step, data["index"], data["delta"])
 
 
 def parse_args(call):
@@ -1285,6 +1345,8 @@ async def model_turn(run, step):
     answer = None
     chosen = getattr(run, "next_model", None) or steady_model(run)
     temperature = getattr(run, "next_temperature", None)
+    if temperature is None:
+        temperature = llm.default_temperature(chosen, rtl_request(run))
     run.next_model = None
     run.next_temperature = None
     for attempt in range(4):
@@ -1639,12 +1701,25 @@ async def run_main(run, first_text):
             run.last_turn_text = (content or "") + "\n" + (reasoning or "")
             if getattr(run, "garbled", False) and not run.stop_flag.is_set():
                 run.garbled = False
+                why = getattr(run, "garble_reason", "") or "alphabets"
+                run.garble_reason = ""
                 if relanguaged < 3:
                     relanguaged = relanguaged + 1
-                    note = ask_again(run, answer.get("model_key") or (run.model or {}).get("key", ""), "The answer turned into a mix of alphabets.")
+                    bad_key = answer.get("model_key") or (run.model or {}).get("key", "")
+                    if why == "loop":
+                        ask_again(run, bad_key, "The model got stuck repeating itself.")
+                        note = LOOP_NOTE
+                    elif why == "garbled":
+                        ask_again(run, bad_key, "The file being written turned into a mix of alphabets.")
+                        note = GARBLED_FILE_NOTE
+                    else:
+                        note = ask_again(run, bad_key, "The answer turned into a mix of alphabets.")
                     save_message(run.chat["id"], "note", note, hidden=1)
                     continue
-                content = "I could not write a clean answer: the AI model kept mixing alphabets. Please choose another model in the model picker and send the message again."
+                if why == "loop":
+                    content = "I could not finish this: the AI model kept repeating itself. Please choose another model in the model picker and send the message again."
+                else:
+                    content = "I could not write a clean answer: the AI model kept mixing alphabets. Please choose another model in the model picker and send the message again."
                 calls = []
             if answer.get("model_key"):
                 good_turn = (bool(calls) and not unknown) or (bool(content.strip()) and not leaked)
