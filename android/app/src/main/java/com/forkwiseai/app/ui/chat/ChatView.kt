@@ -51,6 +51,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -96,6 +100,8 @@ sealed class Part {
     data class Steps(val calls: List<StepCall>) : Part()
 }
 
+const val THOUGHT = "__thought"
+
 data class StepCall(val id: String, val name: String, val args: JsonObject, val output: String, val failed: Boolean, val running: Boolean, val meta: JsonObject = JsonObject(emptyMap()))
 
 fun buildTurns(messages: List<Message>): List<Turn> {
@@ -112,15 +118,25 @@ fun buildTurns(messages: List<Message>): List<Turn> {
         when (message.role) {
             "user" -> { close(); user = message }
             "assistant" -> {
-                if (message.reasoning.isNotBlank()) parts.add(Part.Thought(message.reasoning))
-                if (message.content.isNotBlank()) parts.add(Part.Text(message))
-                if (message.calls.isNotEmpty()) {
-                    val calls = message.calls.map { call ->
-                        val out = outputs[call.id]
-                        StepCall(call.id, call.name, call.args, out?.content.orEmpty(), out != null && (out.meta["ok"]?.let { !out.meta.bool("ok") } ?: false), out == null, out?.meta ?: JsonObject(emptyMap()))
-                    }
+                val calls = message.calls.map { call ->
+                    val out = outputs[call.id]
+                    StepCall(call.id, call.name, call.args, out?.content.orEmpty(), out != null && (out.meta["ok"]?.let { !out.meta.bool("ok") } ?: false), out == null, out?.meta ?: JsonObject(emptyMap()))
+                }
+                val working = calls.isNotEmpty() && message.content.isBlank()
+                // A step's short thought belongs with the step: keeping it in the same group stops a long
+                // project from breaking into dozens of one-line groups.
+                val thought = if (message.reasoning.isNotBlank()) listOf(StepCall("thought" + message.id, THOUGHT, JsonObject(emptyMap()), message.reasoning, false, false)) else emptyList()
+                fun addSteps(items: List<StepCall>) {
+                    if (items.isEmpty()) return
                     val last = parts.lastOrNull()
-                    if (last is Part.Steps) parts[parts.size - 1] = Part.Steps(last.calls + calls) else parts.add(Part.Steps(calls))
+                    if (last is Part.Steps) parts[parts.size - 1] = Part.Steps(last.calls + items) else parts.add(Part.Steps(items))
+                }
+                if (working) {
+                    addSteps(thought + calls)
+                } else {
+                    if (thought.isNotEmpty()) parts.add(Part.Thought(message.reasoning))
+                    if (message.content.isNotBlank()) parts.add(Part.Text(message))
+                    addSteps(calls)
                 }
             }
         }
@@ -239,25 +255,47 @@ private fun local(host: String) = host == "localhost" || host.startsWith("127.")
 @Composable
 fun StepsView(calls: List<StepCall>, live: Boolean) {
     var open by rememberSaveable { mutableStateOf(false) }
-    val sites = calls.flatMap { sitesOf(it) }.distinctBy { it.first }
-    val folded = !open && (if (live) calls.size > 4 else calls.size > 2)
+    val shown = if (Prefs.showThinking) calls else calls.filter { it.name != THOUGHT }
+    val sites = shown.flatMap { sitesOf(it) }.distinctBy { it.first }
+    val windowed = !open && shown.size > 4
     Column(Modifier.fillMaxWidth().animateContentSize(spring(stiffness = 600f))) {
-        if (folded) {
-            val hidden = if (live) calls.size - 3 else calls.size
+        if (shown.size > 4) {
             ActivityLine(
                 icon = Lc.ListTree,
-                text = if (live) stringResource(R.string.steps_earlier, hidden) else stringResource(R.string.steps, calls.size),
+                text = stringResource(R.string.steps, shown.count { it.name != THOUGHT }),
                 detail = "",
-                trailing = { if (!live && sites.isNotEmpty()) SiteStack(sites.map { it.first }) },
+                trailing = { if (sites.isNotEmpty()) SiteStack(sites.map { it.first }) },
                 chevron = true,
-                onClick = { open = true },
+                chevronUp = open,
+                onClick = { open = !open },
             )
-            if (live) calls.takeLast(3).forEach { StepRow(it, live) }
-        } else {
-            if (calls.size > 2 && open) {
-                ActivityLine(Lc.ListTree, stringResource(R.string.steps, calls.size), "", chevron = true, chevronUp = true, onClick = { open = false })
+        }
+        if (windowed) {
+            // Every step stays, unchanged, in a window about four lines tall. It follows the newest
+            // step by itself; swipe inside it to look back, or open the full list from the line above.
+            val scroll = rememberScrollState()
+            LaunchedEffect(shown.size, shown.lastOrNull()?.running) { scroll.animateScrollTo(scroll.maxValue) }
+            LaunchedEffect(scroll.maxValue) { if (!scroll.isScrollInProgress) scroll.scrollTo(scroll.maxValue) }
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 150.dp)
+                    .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                    .drawWithContent {
+                        drawContent()
+                        if (scroll.value > 0) {
+                            drawRect(
+                                Brush.verticalGradient(0f to androidx.compose.ui.graphics.Color.Transparent, 0.22f to androidx.compose.ui.graphics.Color.Black),
+                                blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+                            )
+                        }
+                    }
+                    .verticalScroll(scroll),
+            ) {
+                shown.forEach { StepRow(it, live) }
             }
-            calls.forEach { StepRow(it, live) }
+        } else {
+            shown.forEach { StepRow(it, live) }
         }
     }
 }
@@ -413,6 +451,20 @@ fun PreviewCard(url: String) {
 @Composable
 private fun StepRow(call: StepCall, live: Boolean) {
     var open by remember { mutableStateOf(false) }
+    if (call.name == THOUGHT) {
+        Column(Modifier.fillMaxWidth()) {
+            ActivityLine(Lc.Psychology, stringResource(R.string.thought_for), "", chevron = true, chevronUp = open, onClick = { open = !open })
+            if (open) {
+                Text(
+                    call.output,
+                    style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 21.sp, textDirection = TextDirection.Content),
+                    color = extra.subtle,
+                    modifier = Modifier.padding(start = 28.dp, bottom = 6.dp),
+                )
+            }
+        }
+        return
+    }
     val info = describe(call.name, call.args)
     val context = androidx.compose.ui.platform.LocalContext.current
     val results = call.meta.list("sources")

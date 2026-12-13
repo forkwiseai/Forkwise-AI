@@ -15,8 +15,8 @@ android {
         applicationId = "com.forkwiseai.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 9
-        versionName = "3.0.0"
+        versionCode = 10
+        versionName = "3.1.0"
         buildConfigField("String", "API_URL", "\"" + (project.findProperty("apiUrl") as String? ?: "https://api.forkwiseai.com") + "\"")
         buildConfigField("String", "SITE_URL", "\"https://forkwiseai.com\"")
     }

@@ -97,6 +97,7 @@ fun AuthFlow() {
     var sentTo by rememberSaveable { mutableStateOf("") }
     var google by remember { mutableStateOf(false) }
     var googleError by remember { mutableStateOf("") }
+    var googleBusy by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -111,12 +112,19 @@ fun AuthFlow() {
             googleError = context.getString(R.string.google_failed)
         }
         if (arrival is Arrival.GoogleCode) {
+            // Taking the link changes what this effect watches, which cancels the effect: the sign-in
+            // therefore runs in the screen's own scope, so it always finishes.
             Incoming.take()
-            try {
-                Api.post("/api/auth/google/app-exchange", jsonOf("code" to arrival.code))
-                Account.load()
-            } catch (problem: ApiException) {
-                googleError = problem.message ?: ""
+            googleBusy = true
+            googleError = ""
+            scope.launch {
+                try {
+                    Api.post("/api/auth/google/app-exchange", jsonOf("code" to arrival.code))
+                    Account.load()
+                } catch (problem: ApiException) {
+                    googleError = if (problem.status == 0) context.getString(R.string.error_offline) else problem.message ?: context.getString(R.string.google_failed)
+                }
+                googleBusy = false
             }
         }
     }
@@ -149,6 +157,7 @@ fun AuthFlow() {
             when (current) {
                 Step.Welcome -> Welcome(
                     google = google,
+                    googleBusy = googleBusy,
                     googleError = googleError,
                     onGoogle = { googleError = ""; openGoogle(context) },
                     onEmail = { step = Step.SignUp },
@@ -212,7 +221,7 @@ private fun Frame(onBack: (() -> Unit)?, content: @Composable () -> Unit) {
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun Welcome(google: Boolean, googleError: String, onGoogle: () -> Unit, onEmail: () -> Unit, onSignIn: () -> Unit) {
+private fun Welcome(google: Boolean, googleBusy: Boolean, googleError: String, onGoogle: () -> Unit, onEmail: () -> Unit, onSignIn: () -> Unit) {
     var languages by remember { mutableStateOf(false) }
     val uri = LocalUriHandler.current
     val features = listOf(
@@ -264,7 +273,7 @@ private fun Welcome(google: Boolean, googleError: String, onGoogle: () -> Unit, 
         }
         Column(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 440.dp).fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp)) {
             if (google) {
-                GoogleButton(stringResource(R.string.continue_google), Modifier.fillMaxWidth(), onGoogle)
+                GoogleButton(stringResource(R.string.continue_google), Modifier.fillMaxWidth(), googleBusy, onGoogle)
                 Spacer(Modifier.height(10.dp))
                 PrimaryButton(stringResource(R.string.continue_email), Modifier.fillMaxWidth(), icon = Lc.Email, onClick = onEmail)
             } else {
@@ -521,7 +530,7 @@ private fun Forgot(email: String, setEmail: (String) -> Unit, onBack: () -> Unit
  * (white with a grey border in light mode, near-black in dark mode), as Google's branding rules ask.
  */
 @Composable
-private fun GoogleButton(text: String, modifier: Modifier, onClick: () -> Unit) {
+private fun GoogleButton(text: String, modifier: Modifier, busy: Boolean, onClick: () -> Unit) {
     val dark = extra.dark
     val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Row(
@@ -531,11 +540,15 @@ private fun GoogleButton(text: String, modifier: Modifier, onClick: () -> Unit) 
             .clip(RoundedCornerShape(16.dp))
             .background(if (dark) androidx.compose.ui.graphics.Color(0xFF131314) else androidx.compose.ui.graphics.Color.White)
             .border(1.dp, if (dark) androidx.compose.ui.graphics.Color(0xFF8E918F) else androidx.compose.ui.graphics.Color(0xFF747775), RoundedCornerShape(16.dp))
-            .clickable(interactionSource = source, indication = androidx.compose.material3.ripple(), onClick = onClick),
+            .clickable(interactionSource = source, indication = androidx.compose.material3.ripple(), enabled = !busy, onClick = onClick),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Image(painterResource(R.drawable.br_google), null, Modifier.size(20.dp))
+        if (busy) {
+            androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = if (dark) androidx.compose.ui.graphics.Color(0xFFE3E3E3) else androidx.compose.ui.graphics.Color(0xFF1F1F1F))
+        } else {
+            Image(painterResource(R.drawable.br_google), null, Modifier.size(20.dp))
+        }
         Spacer(Modifier.width(12.dp))
         Text(
             text,
