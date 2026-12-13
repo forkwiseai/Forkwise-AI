@@ -41,7 +41,7 @@ object Languages {
     /** Installed from an Iranian store (Myket or Bazaar): the first launch opens in Persian (the user can change it in Settings). */
     fun applyFirstRunDefault(context: Context) {
         if (Prefs.languageChosen) return
-        if (installedFromMyket(context) && AppCompatDelegate.getApplicationLocales().isEmpty) {
+        if ((BuildConfig.STORE != "web" || installedFromMyket(context)) && AppCompatDelegate.getApplicationLocales().isEmpty) {
             Prefs.languageChosen = true
             AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags("fa"))
         }

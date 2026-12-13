@@ -146,12 +146,16 @@ fun SettingsScreen(onBack: () -> Unit, go: (String) -> Unit) {
             }
             SectionTitle(stringResource(R.string.section_support))
             Group {
-                ListRow(Lc.Star, stringResource(R.string.rate_app), onClick = { Store.rate(context) }, hue = Hue.Amber)
-                GroupDivider()
+                if (Store.current(context) != null) {
+                    ListRow(Lc.Star, stringResource(R.string.rate_app), onClick = { Store.rate(context) }, hue = Hue.Amber)
+                    GroupDivider()
+                }
                 ListRow(Lc.SystemUpdate, stringResource(R.string.check_updates), onClick = { Store.page(context) }, hue = Hue.Green)
                 GroupDivider()
-                ListRow(Lc.Apps, stringResource(R.string.more_apps), onClick = { Store.developer(context) }, hue = Hue.Blue)
-                GroupDivider()
+                if (Store.current(context) != null) {
+                    ListRow(Lc.Apps, stringResource(R.string.more_apps), onClick = { Store.developer(context) }, hue = Hue.Blue)
+                    GroupDivider()
+                }
                 ListRow(Lc.HelpOutline, stringResource(R.string.help), onClick = {
                     runCatching { context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:info@forkwiseai.com"))) }
                 }, hue = Hue.Teal)

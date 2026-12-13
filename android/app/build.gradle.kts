@@ -41,6 +41,24 @@ android {
         }
     }
 
+    // One app, three builds that differ only in the store they point to. Each store forbids naming
+    // another one, and the website build points to none.
+    flavorDimensions += "store"
+    productFlavors {
+        create("web") {
+            dimension = "store"
+            buildConfigField("String", "STORE", "\"web\"")
+        }
+        create("myket") {
+            dimension = "store"
+            buildConfigField("String", "STORE", "\"myket\"")
+        }
+        create("bazaar") {
+            dimension = "store"
+            buildConfigField("String", "STORE", "\"bazaar\"")
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

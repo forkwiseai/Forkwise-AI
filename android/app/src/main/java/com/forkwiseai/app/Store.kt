@@ -48,18 +48,25 @@ enum class Store(val pkg: String, val label: Int) {
         fun installed(context: Context, store: Store): Boolean =
             runCatching { context.packageManager.getPackageInfo(store.pkg, 0); true }.getOrDefault(false)
 
-        fun current(context: Context): Store {
-            val from = Languages.installer(context)
-            entries.firstOrNull { it.pkg == from }?.let { return it }
-            return entries.firstOrNull { installed(context, it) } ?: Myket
+        /** The store this build is for: the Myket build only knows Myket, the Bazaar build only Bazaar, the website build none. */
+        fun current(@Suppress("UNUSED_PARAMETER") context: Context): Store? = when (BuildConfig.STORE) {
+            "myket" -> Myket
+            "bazaar" -> Bazaar
+            else -> null
         }
 
-        /** True when a store app is on the phone, so asking for a rating makes sense. */
-        fun available(context: Context): Boolean = entries.any { installed(context, it) }
+        /** True when this build has a store and that store's app is on the phone, so asking for a rating makes sense. */
+        fun available(context: Context): Boolean = current(context)?.let { installed(context, it) } ?: false
 
-        fun rate(context: Context) = current(context).rate(context)
-        fun page(context: Context) = current(context).page(context)
-        fun developer(context: Context) = current(context).developer(context)
-        fun hasMyket(context: Context) = available(context)
+        fun rate(context: Context) { current(context)?.rate(context) }
+
+        /** Updates come from the store the app came from; the website build looks on the download page. */
+        fun page(context: Context) {
+            val store = current(context)
+            if (store != null) store.page(context)
+            else runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(BuildConfig.SITE_URL + "/download")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        }
+
+        fun developer(context: Context) { current(context)?.developer(context) }
     }
 }

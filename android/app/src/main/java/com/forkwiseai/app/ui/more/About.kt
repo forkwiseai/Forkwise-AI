@@ -73,13 +73,21 @@ fun AboutScreen(onBack: () -> Unit, go: (String) -> Unit) {
                 GroupDivider()
                 ListRow(Lc.Language, stringResource(R.string.website), "forkwiseai.com", onClick = { uri.openUri(Api.site) }, hue = Hue.Teal)
             }
-            SectionTitle(stringResource(Store.current(context).label))
-            Group {
-                ListRow(Lc.Star, stringResource(R.string.rate_app), onClick = { Store.rate(context) }, hue = Hue.Amber)
-                GroupDivider()
-                ListRow(Lc.SystemUpdate, stringResource(R.string.check_updates), onClick = { Store.page(context) }, hue = Hue.Green)
-                GroupDivider()
-                ListRow(Lc.Apps, stringResource(R.string.more_apps), onClick = { Store.developer(context) }, hue = Hue.Blue)
+            val store = Store.current(context)
+            if (store != null) {
+                SectionTitle(stringResource(store.label))
+                Group {
+                    ListRow(Lc.Star, stringResource(R.string.rate_app), onClick = { Store.rate(context) }, hue = Hue.Amber)
+                    GroupDivider()
+                    ListRow(Lc.SystemUpdate, stringResource(R.string.check_updates), onClick = { Store.page(context) }, hue = Hue.Green)
+                    GroupDivider()
+                    ListRow(Lc.Apps, stringResource(R.string.more_apps), onClick = { Store.developer(context) }, hue = Hue.Blue)
+                }
+            } else {
+                Spacer(Modifier.height(16.dp))
+                Group {
+                    ListRow(Lc.SystemUpdate, stringResource(R.string.check_updates), onClick = { Store.page(context) }, hue = Hue.Green)
+                }
             }
             SectionTitle(stringResource(R.string.legal))
             Group {
