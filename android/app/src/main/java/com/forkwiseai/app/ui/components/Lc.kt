@@ -141,6 +141,13 @@ object Brand {
     val OpenAI: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.br_openai)
     val Anthropic: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.br_anthropic)
     val ReadTheDocs: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.br_readthedocs)
+    val Notion: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.br_notion)
+    val Slack: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.br_slack)
+    val Figma: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.br_figma)
+    val Stripe: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.br_stripe)
+    val Vercel: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.br_vercel)
+    val Supabase: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.br_supabase)
+    val Linear: ImageVector @Composable get() = ImageVector.vectorResource(R.drawable.br_linear)
 
     /** The logo for a plugin, connection or model vendor, when there is one. */
     @Composable
@@ -148,6 +155,13 @@ object Brand {
         val text = words.joinToString(" ").lowercase()
         return when {
             "github" in text -> GitHub
+            "notion" in text -> Notion
+            "slack" in text -> Slack
+            "figma" in text -> Figma
+            "stripe" in text -> Stripe
+            "vercel" in text -> Vercel
+            "supabase" in text -> Supabase
+            "linear" in text -> Linear
             "cloudflare" in text -> Cloudflare
             "hugging" in text -> HuggingFace
             "svelte" in text -> Svelte
