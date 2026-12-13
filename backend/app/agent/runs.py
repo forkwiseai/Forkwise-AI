@@ -66,7 +66,7 @@ class Run:
             self.limit = plans.daily_limit(user)
             if self.limit > 0:
                 used = db.usage_today(user["id"])
-                self.used_before = int(used.get("tokens_in") or 0) + int(used.get("tokens_out") or 0)
+                self.used_before = db.counted_tokens(used.get("tokens_in"), used.get("tokens_out"))
             self.plan_left = plans.plan_left(user)
             self.money_left = plans.money_left(user)
 
@@ -133,9 +133,42 @@ VOICE_NOTE = (
 )
 
 
+PASTE_INLINE = 60000
+
+
+def pasted_texts(row):
+    """Long text the user pasted is sent as a file (uploads/pasted-text-*.txt) so the box stays usable. It is part of
+    the message, so the model gets it inline, word for word, instead of a file name it may only half read."""
+    meta = db.load_json(row["meta"], {})
+    found = []
+    room = PASTE_INLINE
+    for item in meta.get("attachments") or []:
+        path = str(item.get("path") or "")
+        name = path.rsplit("/", 1)[-1]
+        if not name.startswith("pasted-text-") or room <= 0:
+            continue
+        try:
+            text = (sandbox.host_root(row["wid"]) / path).read_text(encoding="utf-8", errors="replace")
+        except (OSError, KeyError):
+            continue
+        if len(text) > room:
+            text = text[:room] + "\n[... the rest of this pasted text is in " + path + "; read it with read_file ...]"
+        room = room - len(text)
+        found.append((path, text))
+    return found
+
+
+def full_user_text(row):
+    """The user's message with the text they pasted, as they meant it."""
+    text = row["content"] or ""
+    for path, pasted in pasted_texts(row):
+        text = text + "\n\n[Text the user pasted with this message, also saved as " + path + "]\n" + pasted
+    return text
+
+
 def user_content(row, vision):
     meta = db.load_json(row["meta"], {})
-    text = row["content"]
+    text = full_user_text(row)
     files = meta.get("attachments") or []
     if len(files) > 0:
         names = []
@@ -524,10 +557,13 @@ def fallback_summary(old):
     said = []
     for row in old:
         if row["role"] == "user":
-            said.append("- USER: " + (row["content"] or "")[:1500])
+            said.append("- USER: " + (row["content"] or "")[:8000])
         elif row["role"] == "assistant" and (row["content"] or "").strip():
             said.append("- AGENT: " + llm.drop_noise(row["content"] or "")[:300])
     return "## Goal and history (plain record; the automatic summary failed)\n" + "\n".join(said[-40:])
+
+
+USER_WORDS_ROOM = 40000
 
 
 def ground_truth(run, rows):
@@ -535,11 +571,27 @@ def ground_truth(run, rows):
     every message the user wrote, and the files that exist now in the folders the agent worked in."""
     parts = []
     try:
-        users = db.all_rows("SELECT content FROM messages WHERE chat_id = ? AND role = 'user' ORDER BY created_at, id", (run.chat["id"],))
+        users = db.all_rows("SELECT content, meta FROM messages WHERE chat_id = ? AND role = 'user' ORDER BY created_at, id", (run.chat["id"],))
     except Exception:
         users = [row for row in rows if row["role"] == "user"]
     if users:
-        parts.append("## Every message from the user, word for word (newest last; the newest one is what to do now)\n" + "\n".join("- " + (row["content"] or "")[:1500] for row in users[-12:]))
+        # Word for word means whole: a long brief cut to its first lines is the "it only read half my prompt" bug.
+        # The newest messages are kept in full; older ones share what is left of the room.
+        said = []
+        room = USER_WORDS_ROOM
+        for row in reversed(users[-12:]):
+            row = dict(row)
+            row["wid"] = run.wid
+            try:
+                text = full_user_text(row)
+            except Exception:
+                text = row.get("content") or ""
+            keep = max(1500, min(len(text), room))
+            if len(text) > keep:
+                text = text[:keep] + " [... cut here to save room]"
+            room = max(0, room - len(text))
+            said.append("- " + text)
+        parts.append("## Every message from the user, word for word (newest last; the newest one is what to do now)\n" + "\n".join(reversed(said)))
     wrote = getattr(run, "wrote", {}) or {}
     try:
         heads = list(project_roots_of(list(wrote)).keys())[:4]
@@ -590,7 +642,9 @@ async def compact(run, forced=False):
     first_request = ""
     for row in rows:
         if row["role"] == "user":
-            first_request = (row["content"] or "")[:3000]
+            row = dict(row)
+            row["wid"] = run.wid
+            first_request = full_user_text(row)[:20000]
             break
     lines = []
     for row in old:
@@ -1582,6 +1636,7 @@ async def run_main(run, first_text):
             run.tokens_out = run.tokens_out + answer["usage"]["completion_tokens"]
             charge(run, answer)
             calls, content, reasoning, leaked, unknown = recover_calls(answer, run.tool_specs)
+            run.last_turn_text = (content or "") + "\n" + (reasoning or "")
             if getattr(run, "garbled", False) and not run.stop_flag.is_set():
                 run.garbled = False
                 if relanguaged < 3:
@@ -1610,7 +1665,8 @@ async def run_main(run, first_text):
             if run.stop_flag.is_set():
                 status = "stopped"
                 break
-            if run.limit > 0 and run.used_before + run.tokens_in + run.tokens_out >= run.limit:
+            if run.limit > 0 and run.used_before + db.counted_tokens(run.tokens_in, run.tokens_out) >= run.limit * max(1.0, config.FINISH_GRACE):
+                # The task started under the limit and was allowed to run past it to finish; this is the hard stop.
                 run.emit("notice", {"text": "You reached today's usage limit, so the task stopped here. It resets tomorrow, or upgrade your plan for more."})
                 status = "stopped"
                 break

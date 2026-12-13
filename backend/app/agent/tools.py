@@ -261,6 +261,26 @@ def upload_original(run, target, rel):
     return UPLOAD_NOTE.format(rel=rel, name=name, stem="outputs/" + stem, suffix=("." + ext) if ext else "")
 
 
+FENCED = re.compile(r"```[\w+.-]*[^\n]*\n(.*?)\n```", re.S)
+HTML_DOC = re.compile(r"(<!DOCTYPE html.*?</html>|<html[\s>].*?</html>)", re.S | re.I)
+
+
+def drafted_file(text, rel):
+    """The file a model wrote out in its text this turn (a fenced block, or a whole HTML page), or None."""
+    text = str(text or "")
+    if len(text) < 400:
+        return None
+    pieces = []
+    if rel.lower().endswith((".html", ".htm")):
+        pieces.extend(HTML_DOC.findall(text))
+    pieces.extend(FENCED.findall(text))
+    pieces = [piece for piece in pieces if piece.count("\n") >= 20]
+    if not pieces:
+        return None
+    best = max(pieces, key=len)
+    return best.rstrip() + "\n"
+
+
 async def write_file(run, args):
     target = sandbox.resolve(run.wid, args.get("path"))
     rel = sandbox.relative(run.wid, target)
@@ -268,8 +288,14 @@ async def write_file(run, args):
     if refused:
         return result(refused, ok=False)
     content = args.get("content")
+    found_in_text = False
     if content is None:
-        return result("write_file needs content: the whole text of " + rel + ". Nothing was written. Send it again as write_file(path, content). For a very long file, send the first part with more: true, then the next parts with append: true.", ok=False)
+        # Some models write the file in their reply or their thinking and then call write_file with the path only.
+        # The text is already there: use it rather than make the model write it all again.
+        content = drafted_file(getattr(run, "last_turn_text", ""), rel)
+        found_in_text = content is not None
+    if content is None:
+        return result("write_file needs content: the whole text of " + rel + ". Nothing was written. Do not draft the file in your thinking or your reply: put it straight into write_file(path, content). For a long file, send it in parts of at most about 250 lines: the first part with more: true, then the next parts with append: true (more: true on each part except the last).", ok=False)
     if not isinstance(content, str):
         content = json.dumps(content, ensure_ascii=False, indent=2) if isinstance(content, (dict, list)) else str(content)
     old = ""
@@ -287,7 +313,13 @@ async def write_file(run, args):
     more = bool(args.get("more"))
     lines = whole.count("\n") + 1
     text = word + rel + " (" + str(lines) + " lines" + (" so far" if more else "") + ")."
-    if more:
+    if args.get("_salvaged"):
+        tail = "\n".join(whole.rstrip("\n").split("\n")[-3:])
+        text = ("Your write_file call for " + rel + " was cut off by the output limit, so the " + str(content.count("\n")) + " whole lines that arrived were saved as its first part (" + str(lines - 1) + " lines in the file now). "
+                "The file ends with:\n" + tail + "\nContinue right after that last line with write_file(path, content, append: true), in parts of at most about 250 lines, with more: true on every part except the last. Do not resend what is already saved.")
+    elif found_in_text:
+        text = text + " The call had no content, so the file was taken from the text you wrote this turn. Read it back if you are not sure it is complete."
+    elif more:
         text = text + " Send the next part with write_file(path, content, append: true); the code check runs after the last part (without more)."
     return result(text, meta={"path": rel, "diff": diff, "added": added, "removed": removed, "created": not existed and not appending, "partial": more})
 
@@ -975,6 +1007,9 @@ async def web_search(run, args):
     query = str(query or args.get("q") or args.get("question") or "").strip()
     if query == "" or query.lower() in ("none", "null"):
         return result("web_search needs query: the words to look for, for example query=\"latest Iran football news\". For a question that needs several sources read, use research.", ok=False)
+    stop = search_budget(run, 1)
+    if stop:
+        return result(stop, ok=False)
     try:
         found = await web.search(query)
     except Exception as problem:
@@ -1013,7 +1048,26 @@ async def read_top(query, found):
     return [piece for piece in pieces if piece]
 
 
+SEARCH_BUDGET = 12
+
+
+def search_budget(run, cost):
+    """One task may search the web about SEARCH_BUDGET times. A model that keeps rephrasing a search that finds
+    nothing (one task searched 14 times for the same guide and wrote nothing) is told to go on with what it has."""
+    if run is None:
+        return ""
+    used = getattr(run, "searches", 0) + cost
+    run.searches = used
+    if used <= SEARCH_BUDGET:
+        return ""
+    return ("Search limit for this task reached (" + str(SEARCH_BUDGET) + " searches). Do not search again. Use what you already found and "
+            "your own knowledge to finish the work now, and tell the user briefly which parts come from your own knowledge.")
+
+
 async def research(run, args):
+    stop = search_budget(run, 2)
+    if stop:
+        return result(stop, ok=False)
     question = str(args.get("question") or "").strip()
     if not question:
         return result("question is empty.", ok=False)

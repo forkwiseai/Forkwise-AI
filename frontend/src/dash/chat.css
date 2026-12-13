@@ -55,6 +55,8 @@
 .fw .tl-thought-text.is-clamped { max-height: calc(1.62em * 3); overflow: hidden; -webkit-mask-image: linear-gradient(to bottom, #000 55%, transparent); mask-image: linear-gradient(to bottom, #000 55%, transparent); }
 .fw .tl-more { margin: 2px 0 6px; padding: 0; font-size: 12.5px; color: var(--tx-3); text-decoration: underline; text-decoration-color: var(--line-3); text-underline-offset: 3px; }
 .fw .tl-more:hover { color: var(--tx-2); }
+.fw .tl-earlier { display: block; margin: 0 0 8px; margin-inline-start: 26px; text-decoration: none; }
+.fw .tl-earlier:hover { text-decoration: underline; }
 
 /* ---------- Live thinking ---------- */
 .fw .rs { margin: 2px 0 4px; }

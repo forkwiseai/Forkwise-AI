@@ -1090,9 +1090,16 @@ def spent_from(user_id, first_day):
     return int((row or {}).get("total") or 0) / 1_000_000
 
 
+def counted_tokens(tokens_in, tokens_out):
+    """Tokens as the free plan's limit counts them: output in full, the (mostly repeated) input at a lower weight."""
+    from app import config
+    return int(int(tokens_in or 0) * config.INPUT_TOKEN_WEIGHT + int(tokens_out or 0))
+
+
 def tokens_from(user_id, first_day):
-    row = one_row("SELECT COALESCE(SUM(tokens_in), 0) + COALESCE(SUM(tokens_out), 0) AS total FROM usage_daily WHERE user_id = ? AND day >= ?", (user_id, first_day))
-    return int((row or {}).get("total") or 0)
+    row = one_row("SELECT COALESCE(SUM(tokens_in), 0) AS tin, COALESCE(SUM(tokens_out), 0) AS tout FROM usage_daily WHERE user_id = ? AND day >= ?", (user_id, first_day))
+    row = row or {}
+    return counted_tokens(row.get("tin") or 0, row.get("tout") or 0)
 
 
 def usage_today(user_id):

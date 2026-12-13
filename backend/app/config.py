@@ -91,6 +91,11 @@ FREE_DAILY_TOKENS = number("FREE_DAILY_TOKENS", DAILY_TOKEN_LIMIT or 1000000)
 PRO_DAILY_TOKENS = number("PRO_DAILY_TOKENS", 5000000)
 PREMIUM_DAILY_TOKENS = number("PREMIUM_DAILY_TOKENS", 14000000)
 FREE_WEEKLY_TOKENS = number("FREE_WEEKLY_TOKENS", 0)
+# How much one input token counts toward the free plan's token limit. An agent sends its whole context again on every
+# step, mostly the same text (cached by the providers), so counting it in full used a day's limit on one small task.
+INPUT_TOKEN_WEIGHT = float(text("INPUT_TOKEN_WEIGHT", "0.35") or "0.35")
+# A task that started under the limit may finish up to this many times the daily limit, instead of stopping half done.
+FINISH_GRACE = float(text("LIMIT_FINISH_GRACE", "1.5") or "1.5")
 
 SEARCH_API_KEY = text("BRAVE_API_KEY")
 # Managed search: Serper returns Google's results and Google News (good in Persian); Tavily returns results with

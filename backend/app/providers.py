@@ -108,6 +108,13 @@ def public_models(user_id):
     if user is not None:
         keys = {model["key"] for model in config.MODELS if plans.allows(user, model)}
         result = [item for item in result if item["key"] in keys]
+        if not user.get("is_admin"):
+            # A model the server cannot pay for or reach (no credit, refused key, dropped by the provider) is not
+            # offered: picking it only meant another model answered in its name. The admin still sees it, marked.
+            from app.agent import availability
+            working = [item for item in result if item.get("unavailable") not in availability.STICKY]
+            if working:
+                result = working
     for model in user_models(user_id):
         item = {"key": model["key"], "label": model["label"], "vision": model["vision"], "context": model["context"], "vendor": "own", "vendor_label": "Your API: " + model["provider_name"], "own": True}
         from app.agent import availability

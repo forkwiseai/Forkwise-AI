@@ -362,6 +362,10 @@ async def search(query):
     problems = []
 
     async def run(engine, text):
+        if engine not in (serper, tavily, brave, searxng):
+            # Search pages scraped without an API ignore or misread quotes, OR, site: and long lists of terms, and
+            # answer with unrelated pages; plain key words work.
+            text = plain_query(text) or text
         try:
             found = await asyncio.wait_for(engine(text), timeout=12)
             if not found:
@@ -376,15 +380,42 @@ async def search(query):
     short = simplify(query)
     if short and short != normalize(query).strip():
         attempts.append(short)
+    unrelated = False
     for text in attempts:
         lists = await asyncio.gather(*(run(engine, text) for engine in engines))
         results = fuse(text, lists)
-        if results:
+        if results and not off_topic(text, results):
             break
+        if results:
+            unrelated = True
+            results = []
     if results:
         return results[:10]
+    if unrelated:
+        raise RuntimeError("No relevant results: the search engines answered with pages that are not about \"" + query[:120] + "\". "
+                           "Do not keep rephrasing the same search. Search once more at most, with 2 to 4 plain key words and no quotes, OR or site:; "
+                           "or open a page you know with web_fetch; otherwise go on from what you already know and tell the user which parts come from your own knowledge.")
     advice = " Try again with 2 to 5 key words, or in English; or open a site you already know with web_fetch (for example a news or price site) instead of searching."
     raise RuntimeError("Search failed (" + ("; ".join(problems[:6]) or "no engine found anything") + ")." + advice)
+
+
+OPERATORS = re.compile(r"\b(?:site|filetype|inurl|intitle|intext):\S+|\bOR\b|\bAND\b|[\"“”«»()]", re.I)
+
+
+def plain_query(query):
+    """A query without search operators, at most eight key words long."""
+    text = OPERATORS.sub(" ", str(query or ""))
+    words = [word for word in text.split() if word not in ("-", "|")]
+    return " ".join(words[:8]).strip()
+
+
+def off_topic(query, results):
+    """True when not one of the top results mentions even a third of the query's key words."""
+    wanted = list(dict.fromkeys(terms(plain_query(query) or query)))
+    if len(wanted) < 3:
+        return False
+    best = max(coverage(wanted, entry) for entry in results[:10])
+    return best < 0.34
 
 
 def public_host(host):

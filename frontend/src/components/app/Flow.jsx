@@ -303,6 +303,8 @@ function StepCall({ call, results, ctx }) {
   )
 }
 
+const STEP_WINDOW = 4
+
 function Steps({ nodes, results, ctx, last }) {
   const calls = []
   for (const node of nodes) {
@@ -312,6 +314,9 @@ function Steps({ nodes, results, ctx, last }) {
   const status = calls.length ? statusOf(calls, results, ctx.live, ctx.live.waiting) : (ctx.live.running && ctx.lastTurn ? "running" : "done")
   const busy = status === "running" || status === "waiting"
   const [open, setOpen] = useState(null)
+  const [all, setAll] = useState(false)
+  // A long task shows its newest steps only, like a short window onto the work; the earlier ones are one click away.
+  const hidden = !all && nodes.length > STEP_WINDOW + 1 ? nodes.length - STEP_WINDOW : 0
   // While the answer is live, its newest block of steps stays open, so it doesn't fold and unfold between steps.
   const expanded = open === null ? busy || status === "failed" || Boolean(last && ctx.lastTurn && ctx.live.running) : open
   const totals = diffTotals(calls, results)
@@ -329,7 +334,9 @@ function Steps({ nodes, results, ctx, last }) {
       </button>
       <Collapse open={expanded}>
         <div className="tl-list">
-          {nodes.map((node) => {
+          {hidden > 0 && <button type="button" className="tl-more tl-earlier" onClick={() => setAll(true)}>{"Show " + plural(hidden, "earlier step", "earlier steps")}</button>}
+          {all && nodes.length > STEP_WINDOW + 1 && <button type="button" className="tl-more tl-earlier" onClick={() => setAll(false)}>Show only the latest steps</button>}
+          {nodes.slice(hidden).map((node) => {
             if (node.type === "thought") return <StepThought key={node.key} text={node.text} />
             if (node.type === "agent") return <StepCall key={node.key} call={node.call} results={results} ctx={ctx} />
             return (

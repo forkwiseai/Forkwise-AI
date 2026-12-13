@@ -628,9 +628,18 @@ async def finish_cut_answer(model, body, on_delta, stop_flag, result):
             text = call["function"].get("arguments") or "{}"
             if valid_json(text):
                 kept.append(call)
-            else:
-                found = CUT_PATH.search(text)
-                cut.append({"name": call["function"].get("name") or "tool call", "path": found.group(1) if found else "", "chars": len(text)})
+                continue
+            saved = salvage_write(call["function"].get("name"), text)
+            if saved is not None:
+                # Minutes of writing are not thrown away: the whole lines that arrived are written as the first part
+                # of the file, and the tool result tells the model where to go on.
+                fixed = dict(call)
+                fixed["function"] = dict(call["function"])
+                fixed["function"]["arguments"] = json.dumps(saved, ensure_ascii=False)
+                kept.append(fixed)
+                continue
+            found = CUT_PATH.search(text)
+            cut.append({"name": call["function"].get("name") or "tool call", "path": found.group(1) if found else "", "chars": len(text)})
         result["tool_calls"] = kept
         if cut:
             result["cut_calls"] = cut
@@ -638,6 +647,49 @@ async def finish_cut_answer(model, body, on_delta, stop_flag, result):
 
 
 CUT_PATH = re.compile(r'"(?:path|file_path|filename|file)"\s*:\s*"([^"]{1,300})"')
+CUT_CONTENT = re.compile(r'"(?:content|contents|text|code|file_content)"\s*:\s*"')
+CUT_APPEND = re.compile(r'"append"\s*:\s*true')
+SALVAGE_MIN_LINES = 15
+
+
+def open_string(text):
+    """The decoded value of a JSON string whose closing quote never came (the call was cut inside it)."""
+    end = len(text)
+    for _ in range(8):
+        if end <= 0:
+            break
+        piece = text[:end]
+        # An escape cut in half (a lone backslash, or \u with fewer than four digits) cannot be decoded: drop it.
+        piece = re.sub(r'\\u[0-9a-fA-F]{0,3}$', "", piece)
+        trailing = len(piece) - len(piece.rstrip("\\"))
+        if trailing % 2 == 1:
+            piece = piece[:-1]
+        try:
+            return json.loads('"' + piece + '"')
+        except ValueError:
+            end = end - 1 if end == len(text) else end - 8
+    return ""
+
+
+def salvage_write(name, text):
+    """write_file arguments cut off inside the content: the path and every whole line that arrived, or None."""
+    if name != "write_file":
+        return None
+    path = CUT_PATH.search(text)
+    start = CUT_CONTENT.search(text)
+    if path is None or start is None or path.start() > start.start():
+        return None
+    content = open_string(text[start.end():])
+    cut = content.rfind("\n")
+    if cut <= 0:
+        return None
+    content = content[:cut + 1]
+    if content.count("\n") < SALVAGE_MIN_LINES:
+        return None
+    saved = {"path": path.group(1), "content": content, "more": True, "_salvaged": True}
+    if CUT_APPEND.search(text[:start.start()]):
+        saved["append"] = True
+    return saved
 
 
 def valid_json(text):
