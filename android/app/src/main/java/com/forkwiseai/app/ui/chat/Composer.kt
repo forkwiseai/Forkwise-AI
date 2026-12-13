@@ -1,5 +1,7 @@
 package com.forkwiseai.app.ui.chat
 
+import com.forkwiseai.app.ui.components.Lc
+import com.forkwiseai.app.ui.components.icon
 import android.content.Intent
 import android.net.Uri
 import android.speech.RecognizerIntent
@@ -35,20 +37,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.ArrowUpward
-import androidx.compose.material.icons.rounded.CameraAlt
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.Mic
-import androidx.compose.material.icons.rounded.PhotoLibrary
-import androidx.compose.material.icons.rounded.Stop
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -179,14 +167,14 @@ fun Composer(
             )
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            RoundButton(Icons.Rounded.Add, stringResource(R.string.attach)) { tap(); attachSheet = true }
+            RoundButton(Lc.Add, stringResource(R.string.attach)) { tap(); attachSheet = true }
             Spacer(Modifier.width(4.dp))
             Row(
                 Modifier.clip(RoundedCornerShape(50)).clickable { tap(); onModel() }.padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(modelLabel, style = MaterialTheme.typography.labelLarge, color = extra.subtle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 150.dp))
-                Icon(Icons.Rounded.ExpandMore, null, tint = extra.subtle, modifier = Modifier.size(18.dp))
+                Icon(Lc.ExpandMore, null, tint = extra.subtle, modifier = Modifier.size(18.dp))
             }
             if (mode != "auto" && mode.isNotBlank()) {
                 Text(
@@ -209,17 +197,17 @@ fun Composer(
             ) { state ->
                 when (state) {
                     0 -> Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = extra.subtle) }
-                    1 -> FilledRound(Icons.Rounded.ArrowUpward, stringResource(R.string.send)) { send() }
-                    2 -> FilledRound(Icons.Rounded.Stop, stringResource(R.string.stop)) { tap(); onStop() }
+                    1 -> FilledRound(Lc.ArrowUpward, stringResource(R.string.send)) { send() }
+                    2 -> FilledRound(Lc.Stop, stringResource(R.string.stop)) { tap(); onStop() }
                     else -> Row(verticalAlignment = Alignment.CenterVertically) {
-                        RoundButton(Icons.Rounded.Mic, stringResource(R.string.dictate)) {
+                        RoundButton(Lc.Mic, stringResource(R.string.dictate)) {
                             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
                             runCatching { dictation.launch(intent) }.onFailure { Toasts.show(noDictation) }
                         }
                         Spacer(Modifier.width(6.dp))
-                        FilledRound(Icons.Rounded.GraphicEq, stringResource(R.string.talk)) { tap(); onVoice() }
+                        FilledRound(Lc.GraphicEq, stringResource(R.string.talk)) { tap(); onVoice() }
                     }
                 }
             }
@@ -229,11 +217,11 @@ fun Composer(
     if (attachSheet) {
         ModalBottomSheet(onDismissRequest = { attachSheet = false }, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp).navigationBarsPadding(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                SheetTile(Icons.Rounded.PhotoLibrary, stringResource(R.string.attach_photos), Modifier.weight(1f)) {
+                SheetTile(Lc.PhotoLibrary, stringResource(R.string.attach_photos), Modifier.weight(1f)) {
                     attachSheet = false
                     photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
                 }
-                SheetTile(Icons.Rounded.CameraAlt, stringResource(R.string.attach_camera), Modifier.weight(1f)) {
+                SheetTile(Lc.CameraAlt, stringResource(R.string.attach_camera), Modifier.weight(1f)) {
                     attachSheet = false
                     val folder = File(context.cacheDir, "camera").apply { mkdirs() }
                     val file = File(folder, "photo_" + System.currentTimeMillis() + ".jpg")
@@ -241,15 +229,15 @@ fun Composer(
                     cameraUri = uri
                     runCatching { camera.launch(uri) }
                 }
-                SheetTile(Icons.Rounded.Description, stringResource(R.string.attach_files), Modifier.weight(1f)) {
+                SheetTile(Lc.Description, stringResource(R.string.attach_files), Modifier.weight(1f)) {
                     attachSheet = false
                     documents.launch(arrayOf("*/*"))
                 }
-                SheetTile(Icons.Rounded.AutoAwesome, stringResource(R.string.menu_skills), Modifier.weight(1f)) {
+                SheetTile(Lc.AutoAwesome, stringResource(R.string.menu_skills), Modifier.weight(1f)) {
                     attachSheet = false
                     skillSheet = true
                 }
-                SheetTile(Icons.Rounded.Tune, stringResource(R.string.mode), Modifier.weight(1f)) {
+                SheetTile(Lc.Tune, stringResource(R.string.mode), Modifier.weight(1f)) {
                     attachSheet = false
                     modeSheet = true
                 }
@@ -276,7 +264,7 @@ fun Composer(
                             Text(stringResource(title), style = MaterialTheme.typography.bodyLarge)
                             Text(stringResource(hint), style = MaterialTheme.typography.bodySmall, color = extra.subtle)
                         }
-                        if ((mode.ifBlank { "auto" }) == value) Icon(Icons.Rounded.Check, null)
+                        if ((mode.ifBlank { "auto" }) == value) Icon(Lc.Check, null)
                     }
                 }
             }
@@ -294,7 +282,7 @@ private fun Attachment(file: Api.Picked, onRemove: () -> Unit) {
                 Modifier.size(width = 160.dp, height = 64.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Rounded.Description, null, tint = extra.subtle, modifier = Modifier.size(20.dp))
+                Icon(Lc.Description, null, tint = extra.subtle, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(file.name, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
@@ -302,7 +290,7 @@ private fun Attachment(file: Api.Picked, onRemove: () -> Unit) {
         Box(
             Modifier.align(Alignment.TopEnd).padding(3.dp).size(20.dp).clip(CircleShape).background(MaterialTheme.colorScheme.inverseSurface).clickable(onClick = onRemove),
             contentAlignment = Alignment.Center,
-        ) { Icon(Icons.Rounded.Close, stringResource(R.string.remove), tint = MaterialTheme.colorScheme.inverseOnSurface, modifier = Modifier.size(13.dp)) }
+        ) { Icon(Lc.Close, stringResource(R.string.remove), tint = MaterialTheme.colorScheme.inverseOnSurface, modifier = Modifier.size(13.dp)) }
     }
 }
 
@@ -349,7 +337,7 @@ private fun SkillChip(name: String, onRemove: () -> Unit) {
         Spacer(Modifier.width(6.dp))
         Text(name, style = MaterialTheme.typography.labelMedium, color = color)
         Box(Modifier.padding(start = 4.dp).size(20.dp).clip(CircleShape).clickable(onClick = onRemove), contentAlignment = Alignment.Center) {
-            Icon(Icons.Rounded.Close, stringResource(R.string.remove), tint = color, modifier = Modifier.size(13.dp))
+            Icon(Lc.Close, stringResource(R.string.remove), tint = color, modifier = Modifier.size(13.dp))
         }
     }
 }

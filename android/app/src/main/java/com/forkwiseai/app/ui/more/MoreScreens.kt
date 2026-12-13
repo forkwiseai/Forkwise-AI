@@ -1,5 +1,7 @@
 package com.forkwiseai.app.ui.more
 
+import com.forkwiseai.app.ui.components.Lc
+import com.forkwiseai.app.ui.components.icon
 import android.net.Uri
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.background
@@ -25,21 +27,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.ChatBubbleOutline
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.Extension
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.Language
-import androidx.compose.material.icons.rounded.Movie
-import androidx.compose.material.icons.rounded.PhotoLibrary
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -102,7 +89,7 @@ import kotlinx.serialization.json.JsonObject
 private fun AddButton(label: String, onClick: () -> Unit) {
     ExtendedFloatingActionButton(
         onClick = onClick,
-        icon = { Icon(Icons.Rounded.Add, null) },
+        icon = { Icon(Lc.Add, null) },
         text = { Text(label) },
         containerColor = MaterialTheme.colorScheme.primary,
         contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -121,11 +108,11 @@ fun ProjectsScreen(onBack: () -> Unit, go: (String) -> Unit) {
         Centered(Modifier.padding(padding).verticalScroll(rememberScrollState())) {
             Text(stringResource(R.string.projects_text), style = MaterialTheme.typography.bodyMedium, color = extra.subtle, modifier = Modifier.padding(20.dp))
             val list = rows
-            if (list != null && list.isEmpty()) Empty(Icons.Rounded.Folder, stringResource(R.string.no_projects))
+            if (list != null && list.isEmpty()) Empty(Lc.Folder, stringResource(R.string.no_projects))
             if (!list.isNullOrEmpty()) Group {
                 list.forEachIndexed { index, row ->
                     if (index > 0) GroupDivider()
-                    ListRow(Icons.Rounded.Folder, row.str("name"), row.str("description").ifBlank { null }, value = row.long("chats").toString(), onClick = { go(com.forkwiseai.app.ui.Routes.project(row.str("id"))) }, hue = Hue.of(row.str("name")))
+                    ListRow(Lc.Folder, row.str("name"), row.str("description").ifBlank { null }, value = row.long("chats").toString(), onClick = { go(com.forkwiseai.app.ui.Routes.project(row.str("id"))) }, hue = Hue.of(row.str("name")))
                 }
             }
             Spacer(Modifier.height(96.dp))
@@ -141,7 +128,7 @@ fun ProjectsScreen(onBack: () -> Unit, go: (String) -> Unit) {
                 Field(name, { name = it }, stringResource(R.string.project_name))
                 Field(description, { description = it }, stringResource(R.string.project_description))
                 Field(instructions, { instructions = it }, stringResource(R.string.project_instructions), singleLine = false, minLines = 3)
-                PrimaryButton(stringResource(R.string.save), Modifier.fillMaxWidth(), enabled = name.isNotBlank(), icon = Icons.Rounded.Check) {
+                PrimaryButton(stringResource(R.string.save), Modifier.fillMaxWidth(), enabled = name.isNotBlank(), icon = Lc.Check) {
                     scope.launch {
                         if (attempt { Api.post("/api/projects", jsonOf("name" to name.trim(), "description" to description.trim(), "instructions" to instructions.trim())) }) {
                             adding = false
@@ -170,7 +157,7 @@ fun ProjectScreen(id: String, onBack: () -> Unit, openChat: (String) -> Unit, ne
         }
     }
     Page(project?.str("name").orEmpty(), onBack, actions = {
-        IconButton(onClick = { deleting = true }) { Icon(Icons.Rounded.Delete, stringResource(R.string.delete)) }
+        IconButton(onClick = { deleting = true }) { Icon(Lc.Delete, stringResource(R.string.delete)) }
     }, floating = { AddButton(stringResource(R.string.new_chat)) { newChat(id) } }) { padding ->
         Centered(Modifier.padding(padding).verticalScroll(rememberScrollState())) {
             project?.str("description")?.takeIf { it.isNotBlank() }?.let {
@@ -186,12 +173,12 @@ fun ProjectScreen(id: String, onBack: () -> Unit, openChat: (String) -> Unit, ne
             SectionTitle(stringResource(R.string.project_chats))
             val mine = chats.filter { it.projectId == id }
             if (mine.isEmpty()) {
-                Empty(Icons.Rounded.ChatBubbleOutline, stringResource(R.string.no_chats))
+                Empty(Lc.ChatBubbleOutline, stringResource(R.string.no_chats))
             } else {
                 Group {
                     mine.forEachIndexed { index, chat ->
                         if (index > 0) GroupDivider()
-                        ListRow(Icons.Rounded.ChatBubbleOutline, chat.title.ifBlank { stringResource(R.string.new_chat) }, onClick = { openChat(chat.id) }, hue = Hue.Slate)
+                        ListRow(Lc.ChatBubbleOutline, chat.title.ifBlank { stringResource(R.string.new_chat) }, onClick = { openChat(chat.id) }, hue = Hue.Slate)
                     }
                 }
             }
@@ -262,7 +249,7 @@ fun SkillsScreen(onBack: () -> Unit) {
                 Field(name, { name = it.lowercase().replace(' ', '-').filter { char -> char.isLetterOrDigit() || char == '-' } }, stringResource(R.string.skill_name))
                 Field(description, { description = it }, stringResource(R.string.skill_description))
                 Field(body, { body = it }, stringResource(R.string.skill_body), singleLine = false, minLines = 5)
-                PrimaryButton(stringResource(R.string.save), Modifier.fillMaxWidth(), enabled = name.isNotBlank() && description.isNotBlank() && body.isNotBlank(), icon = Icons.Rounded.Check) {
+                PrimaryButton(stringResource(R.string.save), Modifier.fillMaxWidth(), enabled = name.isNotBlank() && description.isNotBlank() && body.isNotBlank(), icon = Lc.Check) {
                     scope.launch {
                         if (attempt { Api.post("/api/skills", jsonOf("name" to name, "description" to description.trim(), "body" to body.trim())) }) {
                             adding = false
@@ -300,7 +287,7 @@ fun PluginsScreen(onBack: () -> Unit) {
                     val installed = item.bool("installed")
                     val look = lookFor(item.str("name"), item.str("category"), item.str("summary"), fallback = PluginFallback)
                     ListRow(
-                        look.icon,
+                        com.forkwiseai.app.ui.components.Brand.of(item.str("id"), item.str("name")) ?: look.icon,
                         item.str("name"),
                         item.str("summary"),
                         hue = look.hue,
@@ -312,7 +299,7 @@ fun PluginsScreen(onBack: () -> Unit) {
                                         onCheckedChange = { on -> scope.launch { if (attempt { Api.patch("/api/plugins/" + item.str("id"), jsonOf("enabled" to on)) }) reload++ } },
                                     )
                                     IconButton(onClick = { scope.launch { if (attempt { Api.delete("/api/plugins/" + item.str("id")) }) reload++ } }) {
-                                        Icon(Icons.Rounded.Delete, stringResource(R.string.remove), tint = extra.subtle)
+                                        Icon(Lc.Delete, stringResource(R.string.remove), tint = extra.subtle)
                                     }
                                 }
                             } else {
@@ -340,14 +327,14 @@ fun AutomationsScreen(onBack: () -> Unit) {
         Centered(Modifier.padding(padding).verticalScroll(rememberScrollState())) {
             Text(stringResource(R.string.automations_text), style = MaterialTheme.typography.bodyMedium, color = extra.subtle, modifier = Modifier.padding(20.dp))
             val list = rows
-            if (list != null && list.isEmpty()) Empty(Icons.Rounded.Schedule, stringResource(R.string.no_automations))
+            if (list != null && list.isEmpty()) Empty(Lc.Schedule, stringResource(R.string.no_automations))
             list?.forEach { row ->
                 Column(
                     Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.surfaceContainerLow).padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        val look = lookFor(row.str("name"), row.str("prompt"), fallback = Icons.Rounded.Schedule)
+                        val look = lookFor(row.str("name"), row.str("prompt"), fallback = com.forkwiseai.app.R.drawable.lc_clock)
                         com.forkwiseai.app.ui.components.IconTile(look.icon, look.hue)
                         androidx.compose.foundation.layout.Spacer(Modifier.size(12.dp))
                         Text(row.str("name").ifBlank { row.str("prompt").take(40) }, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -360,11 +347,11 @@ fun AutomationsScreen(onBack: () -> Unit) {
                         color = extra.subtle,
                     )
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Pill(stringResource(R.string.run_now), Icons.Rounded.PlayArrow) { scope.launch { if (attempt { Api.post("/api/schedules/" + row.str("id") + "/run") }) com.forkwiseai.app.ui.Toasts.show(started); Account.loadChats() } }
+                        Pill(stringResource(R.string.run_now), Lc.PlayArrow) { scope.launch { if (attempt { Api.post("/api/schedules/" + row.str("id") + "/run") }) com.forkwiseai.app.ui.Toasts.show(started); Account.loadChats() } }
                         Pill(stringResource(if (row.bool("enabled")) R.string.pause else R.string.resume)) {
                             scope.launch { if (attempt { Api.patch("/api/schedules/" + row.str("id"), jsonOf("enabled" to !row.bool("enabled"))) }) reload++ }
                         }
-                        Pill(stringResource(R.string.delete), Icons.Rounded.Delete) { scope.launch { if (attempt { Api.delete("/api/schedules/" + row.str("id")) }) reload++ } }
+                        Pill(stringResource(R.string.delete), Lc.Delete) { scope.launch { if (attempt { Api.delete("/api/schedules/" + row.str("id")) }) reload++ } }
                     }
                 }
             }
@@ -386,7 +373,7 @@ fun AutomationsScreen(onBack: () -> Unit) {
                     Pill(stringResource(R.string.every_week), selected = every == "weekly") { every = "weekly" }
                 }
                 if (every != "hours") Field(time, { time = it.filter { char -> char.isDigit() || char == ':' }.take(5) }, stringResource(R.string.at_time))
-                PrimaryButton(stringResource(R.string.save), Modifier.fillMaxWidth(), enabled = prompt.isNotBlank(), icon = Icons.Rounded.Check) {
+                PrimaryButton(stringResource(R.string.save), Modifier.fillMaxWidth(), enabled = prompt.isNotBlank(), icon = Lc.Check) {
                     val offset = java.util.TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60000
                     scope.launch {
                         val body = jsonOf(
@@ -424,13 +411,13 @@ fun CreationsScreen(onBack: () -> Unit) {
         Column(Modifier.padding(padding).fillMaxSize()) {
             FlowRow(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Pill(stringResource(R.string.all), selected = kind.isEmpty()) { kind = "" }
-                Pill(stringResource(R.string.kind_images), Icons.Rounded.Image, selected = kind == "image") { kind = "image" }
-                Pill(stringResource(R.string.kind_videos), Icons.Rounded.Movie, selected = kind == "video") { kind = "video" }
-                Pill(stringResource(R.string.kind_sites), Icons.Rounded.Language, selected = kind == "site") { kind = "site" }
-                Pill(stringResource(R.string.kind_documents), Icons.Rounded.Description, selected = kind == "document") { kind = "document" }
+                Pill(stringResource(R.string.kind_images), Lc.Image, selected = kind == "image") { kind = "image" }
+                Pill(stringResource(R.string.kind_videos), Lc.Movie, selected = kind == "video") { kind = "video" }
+                Pill(stringResource(R.string.kind_sites), Lc.Language, selected = kind == "site") { kind = "site" }
+                Pill(stringResource(R.string.kind_documents), Lc.Description, selected = kind == "document") { kind = "document" }
             }
             val list = items
-            if (list != null && list.isEmpty()) Empty(Icons.Rounded.PhotoLibrary, stringResource(R.string.no_creations))
+            if (list != null && list.isEmpty()) Empty(Lc.PhotoLibrary, stringResource(R.string.no_creations))
             if (!list.isNullOrEmpty()) {
                 LazyVerticalGrid(GridCells.Adaptive(150.dp), contentPadding = PaddingValues(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(list, key = { it.str("wid") + it.str("path") }) { item ->
@@ -443,9 +430,9 @@ fun CreationsScreen(onBack: () -> Unit) {
                             Box(Modifier.fillMaxWidth().aspectRatio(1f).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {
                                 when (item.str("kind")) {
                                     "image" -> AsyncImage(url, item.str("name"), contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                                    "video" -> Icon(Icons.Rounded.Movie, null, tint = extra.subtle, modifier = Modifier.size(34.dp))
-                                    "site" -> Icon(Icons.Rounded.Language, null, tint = extra.subtle, modifier = Modifier.size(34.dp))
-                                    else -> Icon(Icons.Rounded.Description, null, tint = extra.subtle, modifier = Modifier.size(34.dp))
+                                    "video" -> Icon(Lc.Movie, null, tint = extra.subtle, modifier = Modifier.size(34.dp))
+                                    "site" -> Icon(Lc.Language, null, tint = extra.subtle, modifier = Modifier.size(34.dp))
+                                    else -> Icon(Lc.Description, null, tint = extra.subtle, modifier = Modifier.size(34.dp))
                                 }
                             }
                             Text(item.str("name"), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = 8.dp))

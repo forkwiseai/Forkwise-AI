@@ -111,7 +111,7 @@
     <string name="reads_images">يقرأ الصور</string>
     <string name="context_size">سياق %1$dK</string>
     <string name="your_api">واجهتك البرمجية</string>
-    <string name="thought_for">فكّر</string>
+    <string name="thought_for">مسار التفكير</string>
     <string name="steps">%1$d خطوات</string>
     <string name="reconnecting">جارٍ إعادة الاتصال…</string>
     <string name="chat_not_found">هذه المحادثة لم تعد موجودة.</string>
@@ -260,7 +260,7 @@
     <string name="t_advisor">سأل المستشار</string>
     <string name="t_preview">فتح المعاينة الحية</string>
     <string name="t_looked_at">نظر إلى</string>
-    <string name="t_web">بحث في الويب عن</string>
+    <string name="t_web">بحث في الويب</string>
     <string name="t_research">بحث في</string>
     <string name="t_browser">استخدم المتصفح</string>
     <string name="t_github">استخدم GitHub</string>
@@ -331,4 +331,6 @@
     <string name="feature_web_text">يبحث ويفتح الصفحات ويعرض لك كل مصدر.</string>
     <string name="feature_voice_title">تحدّث معه</string>
     <string name="feature_voice_text">محادثة حقيقية: تكلّم وقاطعه واسمع الإجابات.</string>
+    <string name="steps_earlier">%1$d خطوات سابقة</string>
+    <string name="thinking_now">يفكّر</string>
 </resources>

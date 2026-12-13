@@ -111,7 +111,7 @@
     <string name="reads_images">Görsel okur</string>
     <string name="context_size">%1$dK bağlam</string>
     <string name="your_api">Sizin API\'niz</string>
-    <string name="thought_for">Düşündü</string>
+    <string name="thought_for">Düşünme süreci</string>
     <string name="steps">%1$d adım</string>
     <string name="reconnecting">Yeniden bağlanıyor…</string>
     <string name="chat_not_found">Bu sohbet artık yok.</string>
@@ -331,4 +331,6 @@
     <string name="feature_web_text">Arar, sayfaları açar ve her kaynağı gösterir.</string>
     <string name="feature_voice_title">Onunla konuşun</string>
     <string name="feature_voice_text">Gerçek bir sohbet: konuşun, sözünü kesin, cevapları sesli dinleyin.</string>
+    <string name="steps_earlier">%1$d önceki adım</string>
+    <string name="thinking_now">Düşünüyor</string>
 </resources>

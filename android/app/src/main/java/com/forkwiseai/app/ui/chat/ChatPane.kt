@@ -1,5 +1,6 @@
 package com.forkwiseai.app.ui.chat
 
+import com.forkwiseai.app.ui.components.Lc
 import android.content.Intent
 import android.net.Uri
 import androidx.browser.customtabs.CustomTabsIntent
@@ -27,17 +28,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CloudOff
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.DriveFileRenameOutline
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.OpenInBrowser
-import androidx.compose.material.icons.rounded.PushPin
-import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -163,19 +153,19 @@ fun ChatPane(
             actions = {
                 if (state.previewUrl.isNotBlank()) {
                     IconButton(onClick = { CustomTabsIntent.Builder().build().launchUrl(context, Uri.parse(state.previewUrl)) }) {
-                        Icon(Icons.Rounded.OpenInBrowser, stringResource(R.string.open_preview))
+                        Icon(Lc.OpenInBrowser, stringResource(R.string.open_preview))
                     }
                 }
                 Box {
-                    IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.more)) }
+                    IconButton(onClick = { menu = true }) { Icon(Lc.MoreVert, stringResource(R.string.more)) }
                     DropdownMenu(menu, { menu = false }) {
                         val pinned = state.chat.bool("pinned")
-                        DropdownMenuItem({ Text(stringResource(if (pinned) R.string.unpin else R.string.pin)) }, leadingIcon = { Icon(Icons.Rounded.PushPin, null) }, onClick = {
+                        DropdownMenuItem({ Text(stringResource(if (pinned) R.string.unpin else R.string.pin)) }, leadingIcon = { Icon(Lc.PushPin, null) }, onClick = {
                             menu = false
                             scope.launch { runCatching { session.setPinned(!pinned) } }
                         })
-                        DropdownMenuItem({ Text(stringResource(R.string.rename)) }, leadingIcon = { Icon(Icons.Rounded.DriveFileRenameOutline, null) }, onClick = { menu = false; renaming = true })
-                        DropdownMenuItem({ Text(stringResource(R.string.share_chat)) }, leadingIcon = { Icon(Icons.Rounded.Share, null) }, onClick = {
+                        DropdownMenuItem({ Text(stringResource(R.string.rename)) }, leadingIcon = { Icon(Lc.DriveFileRenameOutline, null) }, onClick = { menu = false; renaming = true })
+                        DropdownMenuItem({ Text(stringResource(R.string.share_chat)) }, leadingIcon = { Icon(Lc.Share, null) }, onClick = {
                             menu = false
                             scope.launch {
                                 try {
@@ -186,7 +176,7 @@ fun ChatPane(
                                 }
                             }
                         })
-                        DropdownMenuItem({ Text(stringResource(R.string.delete_chat), color = extra.danger) }, leadingIcon = { Icon(Icons.Rounded.Delete, null, tint = extra.danger) }, onClick = { menu = false; deleting = true })
+                        DropdownMenuItem({ Text(stringResource(R.string.delete_chat), color = extra.danger) }, leadingIcon = { Icon(Lc.Delete, null, tint = extra.danger) }, onClick = { menu = false; deleting = true })
                     }
                 }
             },
@@ -194,8 +184,8 @@ fun ChatPane(
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
                 state.loading -> CircularProgressIndicator(Modifier.align(Alignment.Center).size(26.dp), strokeWidth = 2.dp, color = extra.subtle)
-                state.missing -> Empty(Icons.Rounded.SearchOff, stringResource(R.string.chat_not_found), stringResource(R.string.new_chat), onNew)
-                state.offline && state.messages.isEmpty() -> Empty(Icons.Rounded.CloudOff, stringResource(R.string.error_offline), stringResource(R.string.retry)) { session.resume() }
+                state.missing -> Empty(Lc.SearchOff, stringResource(R.string.chat_not_found), stringResource(R.string.new_chat), onNew)
+                state.offline && state.messages.isEmpty() -> Empty(Lc.CloudOff, stringResource(R.string.error_offline), stringResource(R.string.retry)) { session.resume() }
                 else -> LazyColumn(
                     state = list,
                     modifier = Modifier.fillMaxSize(),
@@ -289,7 +279,7 @@ fun ChatPane(
                 Box(
                     Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh).clickable { scope.launch { list.animateScrollToItem(itemCount - 1) } },
                     contentAlignment = Alignment.Center,
-                ) { Icon(Icons.Rounded.KeyboardArrowDown, stringResource(R.string.jump_to_latest)) }
+                ) { Icon(Lc.KeyboardArrowDown, stringResource(R.string.jump_to_latest)) }
             }
         }
         Composer(
@@ -310,11 +300,11 @@ fun ChatPane(
     userMenu?.let { message ->
         ModalBottomSheet(onDismissRequest = { userMenu = null }, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
             Column(Modifier.padding(bottom = 28.dp)) {
-                SheetAction(Icons.Rounded.ContentCopy, stringResource(R.string.copy)) {
+                SheetAction(Lc.ContentCopy, stringResource(R.string.copy)) {
                     clipboard.setText(AnnotatedString(message.content))
                     userMenu = null
                 }
-                SheetAction(Icons.Rounded.DriveFileRenameOutline, stringResource(R.string.edit)) {
+                SheetAction(Lc.DriveFileRenameOutline, stringResource(R.string.edit)) {
                     userMenu = null
                     scope.launch {
                         try {

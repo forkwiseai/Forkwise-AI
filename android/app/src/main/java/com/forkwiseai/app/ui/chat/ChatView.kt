@@ -1,12 +1,9 @@
 package com.forkwiseai.app.ui.chat
 
+import com.forkwiseai.app.ui.components.Lc
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
-import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.Language
-import androidx.compose.material.icons.rounded.Terminal
-import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -15,6 +12,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -35,19 +35,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.AltRoute
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.Psychology
-import androidx.compose.material.icons.rounded.RadioButtonUnchecked
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.VerifiedUser
-import androidx.compose.material.icons.automirrored.rounded.VolumeUp
-import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -193,7 +180,7 @@ fun FileChip(name: String) {
         Modifier.clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Rounded.Description, null, tint = extra.subtle, modifier = Modifier.size(16.dp))
+        Icon(Lc.Description, null, tint = extra.subtle, modifier = Modifier.size(16.dp))
         Spacer(Modifier.width(6.dp))
         Text(name, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 180.dp))
     }
@@ -204,55 +191,29 @@ fun ThoughtView(text: String, live: Boolean) {
     var open by rememberSaveable { mutableStateOf(false) }
     if (!Prefs.showThinking && !live) return
     Column(Modifier.fillMaxWidth().animateContentSize(tween(220))) {
-        Row(
-            Modifier.clip(RoundedCornerShape(10.dp)).clickable { open = !open }.padding(vertical = 6.dp, horizontal = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(Icons.Rounded.Psychology, null, tint = extra.subtle, modifier = Modifier.size(17.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.thought_for), style = MaterialTheme.typography.labelLarge, color = extra.subtle)
-            if (live) {
-                Spacer(Modifier.width(8.dp))
-                Breathing(color = extra.subtle)
-            }
-            Icon(Icons.Rounded.ExpandMore, null, tint = extra.faint, modifier = Modifier.size(18.dp).rotate(if (open) 180f else 0f))
-        }
+        ActivityLine(
+            icon = Lc.Psychology,
+            text = stringResource(if (live) R.string.thinking_now else R.string.thought_for),
+            detail = "",
+            running = live && !open,
+            chevron = true,
+            chevronUp = open,
+            onClick = { open = !open },
+        )
         if (open || (live && text.isNotBlank())) {
-            Row(Modifier.padding(start = 8.dp, top = 2.dp, bottom = 4.dp)) {
-                Box(Modifier.width(2.dp).height(if (open) 0.dp else 0.dp))
+            Row(Modifier.padding(start = 9.dp, top = 2.dp, bottom = 6.dp).height(androidx.compose.foundation.layout.IntrinsicSize.Min)) {
+                Box(Modifier.width(1.5.dp).fillMaxHeight().background(MaterialTheme.colorScheme.outlineVariant))
+                Spacer(Modifier.width(17.dp))
                 Text(
-                    if (open) text else text.takeLast(320),
+                    if (open) text else text.takeLast(280),
                     style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 21.sp, textDirection = TextDirection.Content),
                     color = extra.subtle,
-                    maxLines = if (open) Int.MAX_VALUE else 4,
+                    maxLines = if (open) Int.MAX_VALUE else 3,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(start = 17.dp),
                 )
             }
         }
     }
-}
-
-private fun stepHue(name: String): com.forkwiseai.app.ui.components.Hue = when (name) {
-    "read_file", "list_dir", "glob", "grep", "code" -> com.forkwiseai.app.ui.components.Hue.Blue
-    "write_file", "edit_file", "multi_edit" -> com.forkwiseai.app.ui.components.Hue.Green
-    "bash", "job_output", "kill_job", "monitor" -> com.forkwiseai.app.ui.components.Hue.Slate
-    "web_search", "research", "fetch_url", "web_fetch", "read_url", "browser", "screenshot", "preview" -> com.forkwiseai.app.ui.components.Hue.Teal
-    "generate_image", "image", "make_video", "video", "motion" -> com.forkwiseai.app.ui.components.Hue.Pink
-    "ask_user", "advisor", "agent", "task", "subagent", "batch" -> com.forkwiseai.app.ui.components.Hue.Violet
-    "todo_write", "todos", "schedule" -> com.forkwiseai.app.ui.components.Hue.Orange
-    else -> com.forkwiseai.app.ui.components.Hue.Amber
-}
-
-private enum class Kind { Read, Write, Run, Web, Media, Other }
-
-private fun kindOf(name: String) = when (name) {
-    "read_file", "list_dir", "glob", "grep", "code" -> Kind.Read
-    "write_file", "edit_file", "multi_edit" -> Kind.Write
-    "bash", "job_output", "kill_job", "monitor" -> Kind.Run
-    "web_search", "research", "fetch_url", "web_fetch", "read_url", "browser", "screenshot" -> Kind.Web
-    "generate_image", "image", "make_video", "video", "motion" -> Kind.Media
-    else -> Kind.Other
 }
 
 /** The sites a search step read, from its sources or its address. */
@@ -271,80 +232,92 @@ fun sitesOf(call: StepCall): List<Pair<String, String>> {
 private fun local(host: String) = host == "localhost" || host.startsWith("127.") || host.startsWith("10.") || host.startsWith("192.168.") || host.startsWith("preview")
 
 /**
- * What Forkwise did, folded into one line: a count for each kind of work and the icons of the sites it read.
- * A long project stays short; a tap opens the full timeline.
+ * What Forkwise did, the way agent apps show it: one quiet line per step (icon, what, on what).
+ * A finished turn with many steps folds into a single "N steps" line; while working, only the
+ * latest few steps stay in view and the current one shimmers.
  */
 @Composable
 fun StepsView(calls: List<StepCall>, live: Boolean) {
     var open by rememberSaveable { mutableStateOf(false) }
-    val running = calls.lastOrNull { it.running }
-    val failed = calls.count { it.failed }
-    val counts = calls.groupingBy { kindOf(it.name) }.eachCount()
     val sites = calls.flatMap { sitesOf(it) }.distinctBy { it.first }
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .animateContentSize(spring(stiffness = 500f)),
-    ) {
-        Row(
-            Modifier.fillMaxWidth().clickable { open = !open }.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (running != null && live) {
-                Box(Modifier.size(26.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = stepHue(running.name).color())
-                }
-                Spacer(Modifier.width(10.dp))
-                val info = describe(running.name, running.args)
-                com.forkwiseai.app.ui.components.ShimmerText(
-                    (info.verb + " " + info.target.replace('\n', ' ')).trim(),
-                    MaterialTheme.typography.bodyMedium,
-                    Modifier.weight(1f),
-                )
-            } else {
-                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(Kind.Write to Icons.Rounded.EditNote, Kind.Run to Icons.Rounded.Terminal, Kind.Web to Icons.Rounded.Language, Kind.Read to Icons.Rounded.Description, Kind.Media to Icons.Rounded.Image)
-                        .forEach { (kind, icon) ->
-                            val count = counts[kind] ?: 0
-                            if (count > 0) CountChip(icon, count, when (kind) {
-                                Kind.Write -> com.forkwiseai.app.ui.components.Hue.Green
-                                Kind.Run -> com.forkwiseai.app.ui.components.Hue.Slate
-                                Kind.Web -> com.forkwiseai.app.ui.components.Hue.Teal
-                                Kind.Read -> com.forkwiseai.app.ui.components.Hue.Blue
-                                else -> com.forkwiseai.app.ui.components.Hue.Pink
-                            })
-                        }
-                    if (failed > 0) CountChip(Icons.Rounded.ErrorOutline, failed, com.forkwiseai.app.ui.components.Hue.Red)
-                }
+    val folded = !open && (if (live) calls.size > 4 else calls.size > 2)
+    Column(Modifier.fillMaxWidth().animateContentSize(spring(stiffness = 600f))) {
+        if (folded) {
+            val hidden = if (live) calls.size - 3 else calls.size
+            ActivityLine(
+                icon = Lc.ListTree,
+                text = if (live) stringResource(R.string.steps_earlier, hidden) else stringResource(R.string.steps, calls.size),
+                detail = "",
+                trailing = { if (!live && sites.isNotEmpty()) SiteStack(sites.map { it.first }) },
+                chevron = true,
+                onClick = { open = true },
+            )
+            if (live) calls.takeLast(3).forEach { StepRow(it, live) }
+        } else {
+            if (calls.size > 2 && open) {
+                ActivityLine(Lc.ListTree, stringResource(R.string.steps, calls.size), "", chevron = true, chevronUp = true, onClick = { open = false })
             }
-            if (sites.isNotEmpty()) {
-                Spacer(Modifier.width(8.dp))
-                SiteStack(sites.map { it.first })
-            }
-            Spacer(Modifier.width(6.dp))
-            Text(stringResource(R.string.steps, calls.size), style = MaterialTheme.typography.labelMedium, color = extra.subtle)
-            Icon(Icons.Rounded.ExpandMore, null, tint = extra.faint, modifier = Modifier.size(18.dp).rotate(animateFloatAsState(if (open) 180f else 0f, label = "turn").value))
-        }
-        if (open) {
-            Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp)) {
-                calls.forEachIndexed { index, call -> StepRow(call, live, last = index == calls.lastIndex) }
-            }
+            calls.forEach { StepRow(it, live) }
         }
     }
 }
 
+/** One line of activity: a small icon, what happened in normal ink, on what in a quieter one. */
 @Composable
-private fun CountChip(icon: androidx.compose.ui.graphics.vector.ImageVector, count: Int, hue: com.forkwiseai.app.ui.components.Hue) {
-    val color = hue.color()
+fun ActivityLine(
+    icon: androidx.compose.ui.graphics.vector.ImageVector?,
+    text: String,
+    detail: String,
+    running: Boolean = false,
+    failed: Boolean = false,
+    chevron: Boolean = false,
+    chevronUp: Boolean = false,
+    trailing: @Composable () -> Unit = {},
+    onClick: (() -> Unit)? = null,
+) {
+    val turn by animateFloatAsState(if (chevronUp) 180f else 0f, label = "chevron")
     Row(
-        Modifier.clip(RoundedCornerShape(50)).background(color.copy(alpha = if (extra.dark) 0.18f else 0.11f)).padding(horizontal = 7.dp, vertical = 3.dp),
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(vertical = 7.dp, horizontal = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, null, tint = color, modifier = Modifier.size(13.dp))
-        Spacer(Modifier.width(3.dp))
-        Text(count.toString(), style = MaterialTheme.typography.labelSmall, color = color)
+        Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) {
+            when {
+                running -> CircularProgressIndicator(Modifier.size(13.dp), strokeWidth = 1.5.dp, color = extra.subtle)
+                failed -> Icon(Lc.ErrorOutline, null, tint = extra.danger, modifier = Modifier.size(16.dp))
+                icon != null -> Icon(icon, null, tint = extra.subtle, modifier = Modifier.size(16.dp))
+            }
+        }
+        Spacer(Modifier.width(10.dp))
+        if (running) {
+            com.forkwiseai.app.ui.components.ShimmerText(
+                (text + if (detail.isNotBlank()) "  " + detail else "").trim(),
+                MaterialTheme.typography.bodyMedium,
+                Modifier.weight(1f),
+            )
+        } else {
+            Text(
+                buildAnnotatedString {
+                    withStyle(SpanStyle(color = if (failed) extra.danger else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.86f))) { append(text) }
+                    if (detail.isNotBlank()) {
+                        append("  ")
+                        withStyle(SpanStyle(color = extra.subtle)) { append(detail) }
+                    }
+                },
+                style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        trailing()
+        if (chevron) {
+            Spacer(Modifier.width(6.dp))
+            Icon(Lc.ExpandMore, null, tint = extra.faint, modifier = Modifier.size(16.dp).rotate(turn))
+        }
     }
 }
 
@@ -427,78 +400,93 @@ fun PreviewCard(url: String) {
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        com.forkwiseai.app.ui.components.IconTile(Icons.Rounded.Language, com.forkwiseai.app.ui.components.Hue.Teal, 40.dp)
+        com.forkwiseai.app.ui.components.IconTile(Lc.Language, com.forkwiseai.app.ui.components.Hue.Teal, 40.dp)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(stringResource(R.string.live_preview), style = MaterialTheme.typography.titleSmall)
             Text(host, style = MaterialTheme.typography.bodySmall, color = extra.subtle, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Icon(Icons.Rounded.ExpandMore, null, tint = extra.subtle, modifier = Modifier.rotate(-90f))
+        Icon(Lc.ExpandMore, null, tint = extra.subtle, modifier = Modifier.rotate(-90f))
     }
 }
 
 @Composable
-private fun StepRow(call: StepCall, live: Boolean, last: Boolean) {
+private fun StepRow(call: StepCall, live: Boolean) {
     var open by remember { mutableStateOf(false) }
     val info = describe(call.name, call.args)
-    val hue = stepHue(call.name)
-    val color = if (call.failed) extra.danger else hue.color()
-    Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min)) {
-        Column(Modifier.width(26.dp).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(
-                Modifier.padding(top = 6.dp).size(24.dp).clip(CircleShape).background(color.copy(alpha = if (extra.dark) 0.2f else 0.13f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                when {
-                    call.running && live -> CircularProgressIndicator(Modifier.size(13.dp), strokeWidth = 1.6.dp, color = color)
-                    call.failed -> Icon(Icons.Rounded.ErrorOutline, null, tint = color, modifier = Modifier.size(14.dp))
-                    else -> Icon(info.icon, null, tint = color, modifier = Modifier.size(14.dp))
-                }
-            }
-            if (!last) Box(Modifier.padding(vertical = 2.dp).width(1.5.dp).weight(1f).background(MaterialTheme.colorScheme.outlineVariant))
-        }
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f).padding(bottom = if (last) 2.dp else 8.dp)) {
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(enabled = call.output.isNotBlank()) { open = !open }.padding(vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    buildAnnotatedString {
-                        withStyle(SpanStyle(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)) { append(info.verb) }
-                        if (info.target.isNotBlank()) {
-                            append("  ")
-                            withStyle(SpanStyle(color = extra.subtle)) { append(info.target.replace('\n', ' ')) }
-                        }
-                    },
-                    style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                val added = call.meta.long("added", -1)
-                val removed = call.meta.long("removed", -1)
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val results = call.meta.list("sources")
+    val sites = sitesOf(call)
+    val added = call.meta.long("added", -1)
+    val removed = call.meta.long("removed", -1)
+    val canOpen = results.isNotEmpty() || call.output.isNotBlank()
+    Column(Modifier.fillMaxWidth()) {
+        ActivityLine(
+            icon = info.icon,
+            text = info.verb,
+            detail = info.target.replace('\n', ' ').let { if (call.name == "web_search" && it.isNotBlank()) "\u201C" + it + "\u201D" else it },
+            running = call.running && live,
+            failed = call.failed,
+            chevron = canOpen,
+            chevronUp = open,
+            trailing = {
                 if (added >= 0 || removed >= 0) {
                     Text("+" + maxOf(added, 0), style = MaterialTheme.typography.labelSmall, color = extra.success)
                     Spacer(Modifier.width(4.dp))
-                    Text("−" + maxOf(removed, 0), style = MaterialTheme.typography.labelSmall, color = extra.danger)
-                    Spacer(Modifier.width(6.dp))
+                    Text("\u2212" + maxOf(removed, 0), style = MaterialTheme.typography.labelSmall, color = extra.danger)
                 }
-                val sites = sitesOf(call)
                 if (sites.isNotEmpty()) {
-                    SiteStack(sites.map { it.first })
                     Spacer(Modifier.width(6.dp))
+                    SiteStack(sites.map { it.first })
+                    if (results.size > 1) {
+                        Spacer(Modifier.width(6.dp))
+                        Text(results.size.toString(), style = MaterialTheme.typography.labelSmall, color = extra.subtle)
+                    }
                 }
-                if (call.output.isNotBlank()) Icon(Icons.Rounded.ExpandMore, null, tint = extra.faint, modifier = Modifier.size(16.dp).rotate(if (open) 180f else 0f))
-            }
-            AnimatedVisibility(open, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-                SelectionContainer {
-                    Text(
-                        call.output.take(4000),
-                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace, fontSize = 12.sp, lineHeight = 18.sp, textDirection = TextDirection.Ltr),
-                        color = extra.subtle,
-                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(extra.codeBackground).padding(12.dp),
-                    )
+            },
+            onClick = if (canOpen) ({ open = !open }) else null,
+        )
+        AnimatedVisibility(open, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+            Box(Modifier.padding(start = 28.dp, bottom = 6.dp)) {
+                if (results.isNotEmpty()) {
+                    // Search results, the way agents list them: the site's icon, the page title, the site.
+                    Column(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).border(0.8.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp)),
+                    ) {
+                        results.take(10).forEachIndexed { index, item ->
+                            val url = item.str("url")
+                            val host = runCatching { android.net.Uri.parse(url).host }.getOrNull()?.removePrefix("www.").orEmpty()
+                            if (index > 0) androidx.compose.material3.HorizontalDivider(thickness = 0.6.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                            Row(
+                                Modifier.fillMaxWidth()
+                                    .clickable { runCatching { androidx.browser.customtabs.CustomTabsIntent.Builder().build().launchUrl(context, android.net.Uri.parse(url)) } }
+                                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                com.forkwiseai.app.ui.components.SiteIcon(host, 16.dp)
+                                Spacer(Modifier.width(10.dp))
+                                Text(
+                                    item.str("title").ifBlank { host },
+                                    style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Content),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(host, style = MaterialTheme.typography.labelSmall, color = extra.faint, maxLines = 1)
+                            }
+                        }
+                    }
+                } else {
+                    SelectionContainer {
+                        Text(
+                            (if (call.name == "bash") "$ " + call.args.str("command") + "\n" else "") + call.output.take(4000),
+                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace, fontSize = 12.sp, lineHeight = 18.sp, textDirection = TextDirection.Ltr),
+                            color = extra.subtle,
+                            modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp).clip(RoundedCornerShape(12.dp)).background(extra.codeBackground)
+                                .verticalScroll(rememberScrollState()).padding(12.dp),
+                        )
+                    }
                 }
             }
         }
@@ -511,17 +499,17 @@ fun AnswerActions(message: Message, onSpeak: (String) -> Unit, onRetry: () -> Un
     val tap = haptic()
     val proof = message.meta.child("proof")
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
-        IconButton(onClick = { tap(); clipboard.setText(AnnotatedString(message.content)) }) { Icon(Icons.Rounded.ContentCopy, stringResource(R.string.copy), tint = extra.subtle, modifier = Modifier.size(18.dp)) }
-        IconButton(onClick = { onSpeak(message.content) }) { Icon(Icons.AutoMirrored.Rounded.VolumeUp, stringResource(R.string.read_aloud), tint = extra.subtle, modifier = Modifier.size(19.dp)) }
-        IconButton(onClick = onRetry) { Icon(Icons.Rounded.Refresh, stringResource(R.string.regenerate), tint = extra.subtle, modifier = Modifier.size(19.dp)) }
-        IconButton(onClick = onBranch) { Icon(Icons.AutoMirrored.Rounded.AltRoute, stringResource(R.string.branch), tint = extra.subtle, modifier = Modifier.size(19.dp)) }
+        IconButton(onClick = { tap(); clipboard.setText(AnnotatedString(message.content)) }) { Icon(Lc.ContentCopy, stringResource(R.string.copy), tint = extra.subtle, modifier = Modifier.size(18.dp)) }
+        IconButton(onClick = { onSpeak(message.content) }) { Icon(Lc.VolumeUp, stringResource(R.string.read_aloud), tint = extra.subtle, modifier = Modifier.size(19.dp)) }
+        IconButton(onClick = onRetry) { Icon(Lc.Refresh, stringResource(R.string.regenerate), tint = extra.subtle, modifier = Modifier.size(19.dp)) }
+        IconButton(onClick = onBranch) { Icon(Lc.AltRoute, stringResource(R.string.branch), tint = extra.subtle, modifier = Modifier.size(19.dp)) }
         if (proof.isNotEmpty()) {
             val passed = proof.list("checks").count { it.bool("ok") }.takeIf { it > 0 } ?: proof.long("passed").toInt()
             Row(
                 Modifier.padding(start = 6.dp).clip(RoundedCornerShape(50)).background(extra.success.copy(alpha = 0.12f)).padding(horizontal = 10.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Rounded.VerifiedUser, null, tint = extra.success, modifier = Modifier.size(14.dp))
+                Icon(Lc.VerifiedUser, null, tint = extra.success, modifier = Modifier.size(14.dp))
                 Spacer(Modifier.width(5.dp))
                 Text(if (passed > 0) stringResource(R.string.proof_checks, passed) else stringResource(R.string.proof_title), style = MaterialTheme.typography.labelMedium, color = extra.success, maxLines = 1, softWrap = false)
             }
@@ -541,9 +529,9 @@ fun TodosCard(todos: List<JsonObject>) {
             val status = todo.str("status")
             Row(verticalAlignment = Alignment.CenterVertically) {
                 when (status) {
-                    "completed", "done" -> Icon(Icons.Rounded.CheckCircle, null, tint = extra.success, modifier = Modifier.size(17.dp))
+                    "completed", "done" -> Icon(Lc.CheckCircle, null, tint = extra.success, modifier = Modifier.size(17.dp))
                     "in_progress" -> CircularProgressIndicator(Modifier.size(15.dp), strokeWidth = 1.6.dp, color = extra.accent)
-                    else -> Icon(Icons.Rounded.RadioButtonUnchecked, null, tint = extra.faint, modifier = Modifier.size(17.dp))
+                    else -> Icon(Lc.RadioButtonUnchecked, null, tint = extra.faint, modifier = Modifier.size(17.dp))
                 }
                 Spacer(Modifier.width(10.dp))
                 Text(
@@ -594,7 +582,7 @@ fun WaitingCard(waiting: Waiting, respond: (String, Any?) -> Unit) {
             val args = data["args"].let { raw -> (raw as? JsonPrimitive)?.content?.let { runCatching { com.forkwiseai.app.data.JsonFormat.parseToJsonElement(it).obj() }.getOrNull() } ?: raw.obj() }
             val info = describe(data.str("name"), args)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.WarningAmber, null, tint = extra.warning, modifier = Modifier.size(19.dp))
+                Icon(Lc.WarningAmber, null, tint = extra.warning, modifier = Modifier.size(19.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(
                     stringResource(R.string.wants_to, (info.verb + " " + info.target).trim()),
@@ -657,10 +645,11 @@ private fun ChoiceButton(text: String, filled: Boolean = false, danger: Boolean 
 fun LiveTurn(live: com.forkwiseai.app.data.Live, respond: (String, Any?) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (live.reasoning.isNotBlank() && live.text.isBlank()) ThoughtView(live.reasoning, live = true)
-        val tools = live.tools.values.filter { it.running }
-        if (tools.isNotEmpty()) StepsView(tools.map { StepCall(it.id, it.name, it.args, it.output, false, true) }, live = true)
-        else if (live.text.isBlank() && live.reasoning.isBlank() && live.waiting.isEmpty()) {
-            com.forkwiseai.app.ui.components.ShimmerText(stringResource(R.string.voice_thinking), MaterialTheme.typography.bodyMedium, Modifier.padding(vertical = 6.dp))
+        // Running steps already show in the turn above (the step is saved before it runs), so this only
+        // covers the moments in between: a quiet shimmering "Thinking" line.
+        val working = live.tools.values.any { it.running }
+        if (!working && live.text.isBlank() && live.reasoning.isBlank() && live.waiting.isEmpty()) {
+            ActivityLine(Lc.Psychology, stringResource(R.string.thinking_now), "", running = true)
         }
         if (live.text.isNotBlank()) Markdown(live.text)
         live.waiting.values.forEach { WaitingCard(it, respond) }

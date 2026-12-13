@@ -1,5 +1,6 @@
 package com.forkwiseai.app.ui.settings
 
+import com.forkwiseai.app.ui.components.Lc
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
@@ -15,20 +16,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Link
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Cloud
-import androidx.compose.material.icons.rounded.Code
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.DeleteForever
-import androidx.compose.material.icons.rounded.Devices
-import androidx.compose.material.icons.rounded.Key
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.automirrored.rounded.Logout
-import androidx.compose.material.icons.rounded.Password
-import androidx.compose.material.icons.rounded.PhonelinkLock
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -116,9 +103,9 @@ fun SecurityScreen(onBack: () -> Unit) {
     Page(stringResource(R.string.security), onBack) { padding ->
         Centered(Modifier.padding(padding).verticalScroll(rememberScrollState()).navigationBarsPadding()) {
             Group {
-                ListRow(Icons.Rounded.Password, stringResource(R.string.change_password), onClick = { password = true }, hue = Hue.Amber)
+                ListRow(Lc.Password, stringResource(R.string.change_password), onClick = { password = true }, hue = Hue.Amber)
                 GroupDivider()
-                ToggleRow(Icons.Rounded.PhonelinkLock, stringResource(R.string.two_step_title), stringResource(R.string.two_step_hint), twoStep, hue = Hue.Green) { on ->
+                ToggleRow(Lc.PhonelinkLock, stringResource(R.string.two_step_title), stringResource(R.string.two_step_hint), twoStep, hue = Hue.Green) { on ->
                     if (on) scope.launch { attempt { setup = Api.post("/api/auth/2fa/setup") } } else disabling = true
                 }
             }
@@ -127,7 +114,7 @@ fun SecurityScreen(onBack: () -> Unit) {
                 sessions.forEachIndexed { index, session ->
                     if (index > 0) GroupDivider()
                     ListRow(
-                        Icons.Rounded.Devices,
+                        Lc.Devices,
                         session.str("device").ifBlank { "—" },
                         listOf(session.str("ip"), whenText(session.double("last_seen"))).filter { it.isNotBlank() }.joinToString(" · "),
                         value = if (session.bool("current")) stringResource(R.string.this_device) else null,
@@ -135,7 +122,7 @@ fun SecurityScreen(onBack: () -> Unit) {
                         trailing = if (session.bool("current")) null else {
                             {
                                 IconButton(onClick = { scope.launch { if (attempt { Api.delete("/api/auth/sessions/" + session.str("id")) }) reload++ } }) {
-                                    Icon(Icons.AutoMirrored.Rounded.Logout, stringResource(R.string.sign_out), tint = extra.subtle)
+                                    Icon(Lc.Logout, stringResource(R.string.sign_out), tint = extra.subtle)
                                 }
                             }
                         },
@@ -144,11 +131,11 @@ fun SecurityScreen(onBack: () -> Unit) {
             }
             Spacer(Modifier.height(16.dp))
             Group {
-                ListRow(Icons.AutoMirrored.Rounded.Logout, stringResource(R.string.sign_out_others), onClick = { scope.launch { if (attempt { Api.post("/api/auth/sign-out-others") }) { Toasts.show(done); reload++ } } }, hue = Hue.Red)
+                ListRow(Lc.Logout, stringResource(R.string.sign_out_others), onClick = { scope.launch { if (attempt { Api.post("/api/auth/sign-out-others") }) { Toasts.show(done); reload++ } } }, hue = Hue.Red)
             }
             Spacer(Modifier.height(16.dp))
             Group {
-                ListRow(Icons.Rounded.DeleteForever, stringResource(R.string.delete_account), tint = extra.danger, onClick = { deleting = true }, hue = Hue.Red)
+                ListRow(Lc.DeleteForever, stringResource(R.string.delete_account), tint = extra.danger, onClick = { deleting = true }, hue = Hue.Red)
             }
             Spacer(Modifier.height(32.dp))
         }
@@ -326,16 +313,16 @@ fun KeysScreen(onBack: () -> Unit) {
         if (presets.isEmpty()) runCatching { presets = Api.get("/api/providers/presets").list("presets") }
     }
     Page(stringResource(R.string.own_keys), onBack, floating = {
-        ExtendedFloatingActionButton(onClick = { adding = true }, icon = { Icon(Icons.Rounded.Add, null) }, text = { Text(stringResource(R.string.add_key)) }, containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
+        ExtendedFloatingActionButton(onClick = { adding = true }, icon = { Icon(Lc.Add, null) }, text = { Text(stringResource(R.string.add_key)) }, containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
     }) { padding ->
         Centered(Modifier.padding(padding).verticalScroll(rememberScrollState())) {
             Text(stringResource(R.string.own_keys_text), style = MaterialTheme.typography.bodyMedium, color = extra.subtle, modifier = Modifier.padding(20.dp))
             val list = rows
-            if (list != null && list.isEmpty()) Empty(Icons.Rounded.Key, stringResource(R.string.no_keys))
+            if (list != null && list.isEmpty()) Empty(Lc.Key, stringResource(R.string.no_keys))
             if (!list.isNullOrEmpty()) Group {
                 list.forEachIndexed { index, row ->
                     if (index > 0) GroupDivider()
-                    ToggleRow(Icons.Rounded.Key, row.str("name"), row["models"].arr().joinToString(", ") { (it as JsonPrimitive).content } + " · " + row.str("key_hint"), row.bool("enabled"), hue = Hue.Amber) { on ->
+                    ToggleRow(Lc.Key, row.str("name"), row["models"].arr().joinToString(", ") { (it as JsonPrimitive).content } + " · " + row.str("key_hint"), row.bool("enabled"), hue = Hue.Amber) { on ->
                         scope.launch { if (attempt { Api.patch("/api/providers/" + row.str("id"), jsonOf("enabled" to on)) }) { reload++; Account.refreshModels() } }
                     }
                     ListRow(null, stringResource(R.string.remove), tint = extra.danger, onClick = {
@@ -368,7 +355,7 @@ fun KeysScreen(onBack: () -> Unit) {
                 }
                 Field(models, { models = it }, stringResource(R.string.models_list))
                 if (preset.str("id") == "custom") Field(url, { url = it.trim() }, stringResource(R.string.base_url), keyboard = KeyboardType.Uri)
-                PrimaryButton(stringResource(R.string.save), Modifier.fillMaxWidth(), enabled = key.isNotBlank() && models.isNotBlank() && url.isNotBlank(), busy = busy, icon = Icons.Rounded.Check) {
+                PrimaryButton(stringResource(R.string.save), Modifier.fillMaxWidth(), enabled = key.isNotBlank() && models.isNotBlank() && url.isNotBlank(), busy = busy, icon = Lc.Check) {
                     busy = true
                     scope.launch {
                         val ok = attempt {
@@ -396,19 +383,19 @@ fun SecretsScreen(onBack: () -> Unit) {
     var adding by remember { mutableStateOf(false) }
     LaunchedEffect(reload) { runCatching { rows = Api.get("/api/secrets").list("secrets") } }
     Page(stringResource(R.string.secrets), onBack, floating = {
-        ExtendedFloatingActionButton(onClick = { adding = true }, icon = { Icon(Icons.Rounded.Add, null) }, text = { Text(stringResource(R.string.add)) }, containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
+        ExtendedFloatingActionButton(onClick = { adding = true }, icon = { Icon(Lc.Add, null) }, text = { Text(stringResource(R.string.add)) }, containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
     }) { padding ->
         Centered(Modifier.padding(padding).verticalScroll(rememberScrollState())) {
             val list = rows
-            if (list != null && list.isEmpty()) Empty(Icons.Rounded.Lock, stringResource(R.string.no_secrets))
+            if (list != null && list.isEmpty()) Empty(Lc.Lock, stringResource(R.string.no_secrets))
             if (!list.isNullOrEmpty()) {
                 Text(stringResource(R.string.secrets_text), style = MaterialTheme.typography.bodyMedium, color = extra.subtle, modifier = Modifier.padding(20.dp))
                 Group {
                     list.forEachIndexed { index, row ->
                         if (index > 0) GroupDivider()
-                        ListRow(Icons.Rounded.Lock, row.str("name"), stringResource(R.string.secret_hidden), trailing = {
+                        ListRow(Lc.Lock, row.str("name"), stringResource(R.string.secret_hidden), trailing = {
                             IconButton(onClick = { scope.launch { if (attempt { Api.delete("/api/secrets/" + row.str("id")) }) reload++ } }) {
-                                Icon(Icons.Rounded.Delete, stringResource(R.string.delete), tint = extra.subtle)
+                                Icon(Lc.Delete, stringResource(R.string.delete), tint = extra.subtle)
                             }
                         }, hue = Hue.Slate)
                     }
@@ -425,7 +412,7 @@ fun SecretsScreen(onBack: () -> Unit) {
                 Text(stringResource(R.string.secrets), style = MaterialTheme.typography.titleMedium)
                 Field(name, { name = it.uppercase().replace(Regex("[^A-Z0-9_]"), "_") }, stringResource(R.string.secret_name))
                 Field(value, { value = it }, stringResource(R.string.secret_value), secret = true, last = true)
-                PrimaryButton(stringResource(R.string.save), Modifier.fillMaxWidth(), enabled = name.isNotBlank() && value.isNotBlank(), icon = Icons.Rounded.Check) {
+                PrimaryButton(stringResource(R.string.save), Modifier.fillMaxWidth(), enabled = name.isNotBlank() && value.isNotBlank(), icon = Lc.Check) {
                     scope.launch { if (attempt { Api.post("/api/secrets", jsonOf("name" to name, "value" to value)) }) { adding = false; reload++ } }
                 }
             }
@@ -449,12 +436,12 @@ fun ConnectionsScreen(onBack: () -> Unit) {
                     rows.forEachIndexed { index, row ->
                         if (index > 0) GroupDivider()
                         ListRow(
-                            if (row.str("provider") == "github") Icons.Rounded.Code else Icons.Rounded.Cloud,
+                            com.forkwiseai.app.ui.components.Brand.of(row.str("provider")) ?: Lc.Link,
                             row.str("label").ifBlank { row.str("provider").replaceFirstChar { it.uppercase() } },
                             row.str("account"),
                             trailing = {
                                 IconButton(onClick = { scope.launch { if (attempt { Api.delete("/api/connections/" + row.str("id")) }) reload++ } }) {
-                                    Icon(Icons.Rounded.Delete, stringResource(R.string.remove), tint = extra.subtle)
+                                    Icon(Lc.Delete, stringResource(R.string.remove), tint = extra.subtle)
                                 }
                             },
                         )
@@ -463,9 +450,9 @@ fun ConnectionsScreen(onBack: () -> Unit) {
                 Spacer(Modifier.height(16.dp))
             }
             Group {
-                ListRow(Icons.Rounded.Code, stringResource(R.string.connect_github), stringResource(R.string.connect_with_token), onClick = { adding = "github" }, hue = Hue.Violet)
+                ListRow(com.forkwiseai.app.ui.components.Brand.GitHub, stringResource(R.string.connect_github), stringResource(R.string.connect_with_token), onClick = { adding = "github" }, hue = Hue.Violet)
                 GroupDivider()
-                ListRow(Icons.Rounded.Cloud, stringResource(R.string.connect_cloudflare), stringResource(R.string.connect_with_token), onClick = { adding = "cloudflare" }, hue = Hue.Orange)
+                ListRow(com.forkwiseai.app.ui.components.Brand.Cloudflare, stringResource(R.string.connect_cloudflare), stringResource(R.string.connect_with_token), onClick = { adding = "cloudflare" }, hue = Hue.Orange)
             }
         }
     }
@@ -476,7 +463,7 @@ fun ConnectionsScreen(onBack: () -> Unit) {
             Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(stringResource(if (adding == "github") R.string.connect_github else R.string.connect_cloudflare), style = MaterialTheme.typography.titleMedium)
                 Field(token, { token = it.trim() }, stringResource(R.string.access_token), secret = true, last = true)
-                PrimaryButton(stringResource(R.string.connect), Modifier.fillMaxWidth(), enabled = token.isNotBlank(), busy = busy, icon = Icons.Rounded.Link) {
+                PrimaryButton(stringResource(R.string.connect), Modifier.fillMaxWidth(), enabled = token.isNotBlank(), busy = busy, icon = Lc.Link) {
                     busy = true
                     scope.launch {
                         val ok = attempt { Api.post("/api/connections/$adding", jsonOf("token" to token)) }

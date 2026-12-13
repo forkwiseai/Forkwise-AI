@@ -1,5 +1,6 @@
 package com.forkwiseai.app.ui.home
 
+import com.forkwiseai.app.ui.components.Lc
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -21,17 +22,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.EditNote
-import androidx.compose.material.icons.rounded.Extension
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.PhotoLibrary
-import androidx.compose.material.icons.rounded.PushPin
-import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -95,7 +85,7 @@ fun DrawerContent(current: String, onChat: (String) -> Unit, onNew: () -> Unit, 
                 Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Rounded.Search, null, tint = extra.subtle, modifier = Modifier.size(19.dp))
+                Icon(Lc.Search, null, tint = extra.subtle, modifier = Modifier.size(19.dp))
                 Spacer(Modifier.width(10.dp))
                 Box(Modifier.weight(1f)) {
                     if (query.isEmpty()) Text(stringResource(R.string.search_chats), color = extra.faint, style = MaterialTheme.typography.bodyMedium)
@@ -106,17 +96,17 @@ fun DrawerContent(current: String, onChat: (String) -> Unit, onNew: () -> Unit, 
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                if (query.isNotEmpty()) Icon(Icons.Rounded.Close, stringResource(R.string.close), tint = extra.subtle, modifier = Modifier.size(18.dp).clickable { query = "" })
+                if (query.isNotEmpty()) Icon(Lc.Close, stringResource(R.string.close), tint = extra.subtle, modifier = Modifier.size(18.dp).clickable { query = "" })
             }
-            IconButton(onClick = { tap(); onNew() }) { Icon(Icons.Rounded.EditNote, stringResource(R.string.new_chat)) }
+            IconButton(onClick = { tap(); onNew() }) { Icon(Lc.NewChat, stringResource(R.string.new_chat)) }
         }
         LazyColumn(Modifier.weight(1f)) {
             if (query.isBlank()) {
-                item { NavItem(Icons.Rounded.Folder, Hue.Blue, stringResource(R.string.menu_projects)) { go(Routes.PROJECTS) } }
-                item { NavItem(Icons.Rounded.Schedule, Hue.Orange, stringResource(R.string.menu_automations)) { go(Routes.AUTOMATIONS) } }
-                item { NavItem(Icons.Rounded.AutoAwesome, Hue.Amber, stringResource(R.string.menu_skills)) { go(Routes.SKILLS) } }
-                item { NavItem(Icons.Rounded.Extension, Hue.Teal, stringResource(R.string.menu_plugins)) { go(Routes.PLUGINS) } }
-                item { NavItem(Icons.Rounded.PhotoLibrary, Hue.Pink, stringResource(R.string.menu_creations)) { go(Routes.CREATIONS) } }
+                item { NavItem(Lc.Folder, Hue.Blue, stringResource(R.string.menu_projects)) { go(Routes.PROJECTS) } }
+                item { NavItem(Lc.Schedule, Hue.Orange, stringResource(R.string.menu_automations)) { go(Routes.AUTOMATIONS) } }
+                item { NavItem(Lc.AutoAwesome, Hue.Amber, stringResource(R.string.menu_skills)) { go(Routes.SKILLS) } }
+                item { NavItem(Lc.Extension, Hue.Teal, stringResource(R.string.menu_plugins)) { go(Routes.PLUGINS) } }
+                item { NavItem(Lc.PhotoLibrary, Hue.Pink, stringResource(R.string.menu_creations)) { go(Routes.CREATIONS) } }
                 item { Spacer(Modifier.height(8.dp)) }
             }
             if (loaded && shown.isEmpty()) {
@@ -149,7 +139,7 @@ fun DrawerContent(current: String, onChat: (String) -> Unit, onNew: () -> Unit, 
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (chat.pinned) {
-                            Icon(Icons.Rounded.PushPin, null, tint = extra.faint, modifier = Modifier.size(14.dp))
+                            Icon(Lc.PushPin, null, tint = extra.faint, modifier = Modifier.size(14.dp))
                             Spacer(Modifier.width(8.dp))
                         }
                         Text(
@@ -176,7 +166,7 @@ fun DrawerContent(current: String, onChat: (String) -> Unit, onNew: () -> Unit, 
                 Text(user?.name.orEmpty(), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(user?.email.orEmpty(), style = MaterialTheme.typography.bodySmall, color = extra.subtle, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Icon(Icons.Rounded.Settings, stringResource(R.string.menu_settings), tint = extra.subtle)
+            Icon(Lc.Settings, stringResource(R.string.menu_settings), tint = extra.subtle)
         }
     }
 }
@@ -184,11 +174,11 @@ fun DrawerContent(current: String, onChat: (String) -> Unit, onNew: () -> Unit, 
 @Composable
 private fun NavItem(icon: ImageVector, hue: Hue, label: String, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp).clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp).clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconTile(icon, hue, 30.dp)
-        Spacer(Modifier.width(14.dp))
+        Icon(icon, null, tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f), modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(16.dp))
         Text(label, style = MaterialTheme.typography.bodyLarge)
     }
 }

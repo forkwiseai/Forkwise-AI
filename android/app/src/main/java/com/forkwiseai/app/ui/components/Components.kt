@@ -24,9 +24,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -95,7 +92,7 @@ fun Page(
                 title = { Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = {
                     if (onBack != null) {
-                        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) }
+                        IconButton(onClick = onBack) { Icon(Lc.ArrowBack, stringResource(R.string.back)) }
                     }
                 },
                 actions = actions,
@@ -141,7 +138,7 @@ fun Group(content: @Composable ColumnScope.() -> Unit) {
 
 @Composable
 fun GroupDivider() {
-    HorizontalDivider(Modifier.padding(start = 64.dp), thickness = 0.6.dp, color = MaterialTheme.colorScheme.outlineVariant)
+    HorizontalDivider(Modifier.padding(start = 53.dp), thickness = 0.6.dp, color = MaterialTheme.colorScheme.outlineVariant)
 }
 
 /** The app's own colour set for icon tiles: each section has its colour, so lists are easy to scan. */
@@ -162,15 +159,23 @@ enum class Hue(val light: Long, val dark: Long) {
     }
 }
 
+/**
+ * Icons are drawn in one ink, like the rest of the interface: colour is kept for meaning
+ * (success, warning, danger), not decoration. The hue only survives in the theme previews.
+ */
 @Composable
-fun Hue.color(): Color = Color(if (extra.dark) dark else light)
+fun Hue.color(): Color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.82f)
+
+/** The real colour of a hue, for the rare places that need it. */
+@Composable
+fun Hue.vivid(): Color = Color(if (extra.dark) dark else light)
 
 /** An icon on a soft tinted square, like the tiles in system settings. */
 @Composable
 fun IconTile(icon: ImageVector, hue: Hue, size: Dp = 34.dp) {
     val color = hue.color()
     Box(
-        Modifier.size(size).clip(RoundedCornerShape(size * 0.3f)).background(color.copy(alpha = if (extra.dark) 0.18f else 0.12f)),
+        Modifier.size(size).clip(RoundedCornerShape(size * 0.3f)).background(MaterialTheme.colorScheme.surfaceContainerHigh),
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, null, tint = color, modifier = Modifier.size(size * 0.56f))
@@ -196,12 +201,9 @@ fun ListRow(
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (icon != null && hue != null) {
-            IconTile(icon, hue)
-            Spacer(Modifier.width(14.dp))
-        } else if (icon != null) {
-            Icon(icon, null, tint = if (tint == MaterialTheme.colorScheme.onSurface) extra.subtle else tint, modifier = Modifier.size(22.dp))
-            Spacer(Modifier.width(18.dp))
+        if (icon != null) {
+            Icon(icon, null, tint = if (tint == MaterialTheme.colorScheme.onSurface) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f) else tint, modifier = Modifier.size(21.dp))
+            Spacer(Modifier.width(16.dp))
         }
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge, color = tint, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -216,7 +218,7 @@ fun ListRow(
             Spacer(Modifier.width(8.dp))
             trailing()
         } else if (onClick != null) {
-            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = extra.faint, modifier = Modifier.padding(start = 6.dp).size(20.dp))
+            Icon(Lc.KeyboardArrowRight, null, tint = extra.faint, modifier = Modifier.padding(start = 6.dp).size(20.dp))
         }
     }
 }
@@ -227,7 +229,7 @@ fun ToggleRow(icon: ImageVector?, title: String, subtitle: String? = null, check
         Switch(
             checked = checked,
             onCheckedChange = onChange,
-            colors = SwitchDefaults.colors(checkedTrackColor = extra.accent, checkedThumbColor = Color.White, uncheckedBorderColor = MaterialTheme.colorScheme.outline),
+            colors = SwitchDefaults.colors(checkedTrackColor = MaterialTheme.colorScheme.primary, checkedThumbColor = MaterialTheme.colorScheme.onPrimary, checkedBorderColor = MaterialTheme.colorScheme.primary, uncheckedBorderColor = MaterialTheme.colorScheme.outline, uncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest, uncheckedThumbColor = extra.subtle),
         )
     }
 }

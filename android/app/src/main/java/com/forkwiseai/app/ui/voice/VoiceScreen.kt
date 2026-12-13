@@ -1,5 +1,6 @@
 package com.forkwiseai.app.ui.voice
 
+import com.forkwiseai.app.ui.components.Lc
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
@@ -33,12 +34,6 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ClosedCaption
-import androidx.compose.material.icons.rounded.ClosedCaptionDisabled
-import androidx.compose.material.icons.rounded.Mic
-import androidx.compose.material.icons.rounded.MicOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -87,13 +82,13 @@ fun VoiceScreen(chatId: String, onClose: () -> Unit, openChat: (String) -> Unit)
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding()) {
         if (!allowed) {
             Column(Modifier.align(Alignment.Center).widthIn(max = 420.dp).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(Icons.Rounded.Mic, null, Modifier.size(40.dp), tint = extra.subtle)
+                Icon(Lc.Mic, null, Modifier.size(40.dp), tint = extra.subtle)
                 Spacer(Modifier.height(16.dp))
                 Text(stringResource(R.string.voice_permission), textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyLarge, color = extra.subtle)
                 Spacer(Modifier.height(24.dp))
                 PrimaryButton(stringResource(R.string.voice_allow_mic), Modifier.fillMaxWidth()) { ask.launch(Manifest.permission.RECORD_AUDIO) }
             }
-            Control(Icons.Rounded.Close, stringResource(R.string.close), Modifier.align(Alignment.TopStart).padding(12.dp)) { onClose() }
+            Control(Lc.Close, stringResource(R.string.close), Modifier.align(Alignment.TopStart).padding(12.dp)) { onClose() }
         } else {
             Conversation(chatId, onClose, openChat)
         }
@@ -162,13 +157,13 @@ private fun Conversation(chatId: String, onClose: () -> Unit, openChat: (String)
             Spacer(Modifier.height(132.dp))
         }
         Row(Modifier.padding(vertical = 28.dp), horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.CenterVertically) {
-            Control(if (captions) Icons.Rounded.ClosedCaption else Icons.Rounded.ClosedCaptionDisabled, stringResource(R.string.voice_captions)) { tap(); captions = !captions }
+            Control(if (captions) Lc.ClosedCaption else Lc.ClosedCaptionDisabled, stringResource(R.string.voice_captions)) { tap(); captions = !captions }
             Control(
-                if (state.phase == Phase.Muted) Icons.Rounded.MicOff else Icons.Rounded.Mic,
+                if (state.phase == Phase.Muted) Lc.MicOff else Lc.Mic,
                 stringResource(if (state.phase == Phase.Muted) R.string.voice_unmute else R.string.voice_mute),
                 active = state.phase == Phase.Muted,
             ) { tap(); session.toggleMute() }
-            Control(Icons.Rounded.Close, stringResource(R.string.voice_end), danger = true) { tap(); finish() }
+            Control(Lc.Close, stringResource(R.string.voice_end), danger = true) { tap(); finish() }
         }
     }
 }
@@ -200,7 +195,7 @@ private fun Orb(phase: Phase, level: Float, modifier: Modifier) {
     val speaking by animateFloatAsState(if (phase == Phase.Speaking) 1f else 0f, tween(400), label = "speaking")
     val thinking by animateFloatAsState(if (phase == Phase.Thinking) 1f else 0f, tween(400), label = "thinking")
     val muted by animateFloatAsState(if (phase == Phase.Muted) 1f else 0f, tween(300), label = "muted")
-    val accent = extra.accent
+    val accent = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
     val surface = MaterialTheme.colorScheme.onSurface
     Canvas(modifier) {
         val center = Offset(size.width / 2, size.height / 2)

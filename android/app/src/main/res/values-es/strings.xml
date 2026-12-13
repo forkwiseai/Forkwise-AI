@@ -111,7 +111,7 @@
     <string name="reads_images">Lee imágenes</string>
     <string name="context_size">Contexto de %1$dK</string>
     <string name="your_api">Tu API</string>
-    <string name="thought_for">Pensó</string>
+    <string name="thought_for">Razonamiento</string>
     <string name="steps">%1$d pasos</string>
     <string name="reconnecting">Reconectando…</string>
     <string name="chat_not_found">Este chat ya no existe.</string>
@@ -331,4 +331,6 @@
     <string name="feature_web_text">Busca, abre las páginas y te muestra cada fuente.</string>
     <string name="feature_voice_title">Habla con él</string>
     <string name="feature_voice_text">Una conversación real: habla, interrumpe y escucha las respuestas.</string>
+    <string name="steps_earlier">%1$d pasos anteriores</string>
+    <string name="thinking_now">Pensando</string>
 </resources>

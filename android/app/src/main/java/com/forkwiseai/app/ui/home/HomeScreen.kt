@@ -1,5 +1,6 @@
 package com.forkwiseai.app.ui.home
 
+import com.forkwiseai.app.ui.components.Lc
 import android.content.Intent
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
@@ -7,6 +8,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,19 +28,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Apps
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.DriveFileRenameOutline
-import androidx.compose.material.icons.rounded.EditNote
-import androidx.compose.material.icons.rounded.Language
-import androidx.compose.material.icons.rounded.Menu
-import androidx.compose.material.icons.rounded.Movie
-import androidx.compose.material.icons.rounded.PushPin
-import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.SportsEsports
-import androidx.compose.material.icons.rounded.TravelExplore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -289,16 +278,18 @@ private fun createAndSend(scope: kotlinx.coroutines.CoroutineScope, draft: Draft
 @Composable
 fun TopBar(title: String, wide: Boolean, onMenu: () -> Unit, onNew: (() -> Unit)?, actions: @Composable () -> Unit) {
     Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (!wide) IconButton(onClick = onMenu) { Icon(Icons.Rounded.Menu, stringResource(R.string.open_menu)) } else Spacer(Modifier.width(12.dp))
+        if (!wide) IconButton(onClick = onMenu) { Icon(Lc.Menu, stringResource(R.string.open_menu)) } else Spacer(Modifier.width(12.dp))
+        // The title sits in the middle, as in native chat apps; on the start screen it is the app's name.
         Text(
-            title,
+            title.ifBlank { stringResource(R.string.app_name) },
             style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Content),
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
+            modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
         )
         actions()
-        if (onNew != null) IconButton(onClick = onNew) { Icon(Icons.Rounded.EditNote, stringResource(R.string.new_chat)) }
+        if (onNew != null) IconButton(onClick = onNew) { Icon(Lc.NewChat, stringResource(R.string.new_chat)) } else Spacer(Modifier.width(48.dp))
     }
 }
 
@@ -318,43 +309,51 @@ private fun Welcome(modifier: Modifier, onSuggestion: (String) -> Unit) {
     }
     val context = LocalContext.current
     val suggestions = listOf(
-        Suggestion(Icons.Rounded.Apps, R.string.suggest_app, R.string.suggest_app_prompt, Hue.Blue),
-        Suggestion(Icons.Rounded.Language, R.string.suggest_site, R.string.suggest_site_prompt, Hue.Teal),
-        Suggestion(Icons.Rounded.TravelExplore, R.string.suggest_research, R.string.suggest_research_prompt, Hue.Violet),
-        Suggestion(Icons.Rounded.Movie, R.string.suggest_video, R.string.suggest_video_prompt, Hue.Pink),
-        Suggestion(Icons.Rounded.SportsEsports, R.string.suggest_game, R.string.suggest_game_prompt, Hue.Orange),
-        Suggestion(Icons.Rounded.Schedule, R.string.suggest_automate, R.string.suggest_automate_prompt, Hue.Green),
+        Suggestion(Lc.Apps, R.string.suggest_app, R.string.suggest_app_prompt, Hue.Blue),
+        Suggestion(Lc.Language, R.string.suggest_site, R.string.suggest_site_prompt, Hue.Teal),
+        Suggestion(Lc.TravelExplore, R.string.suggest_research, R.string.suggest_research_prompt, Hue.Violet),
+        Suggestion(Lc.Movie, R.string.suggest_video, R.string.suggest_video_prompt, Hue.Pink),
+        Suggestion(Lc.SportsEsports, R.string.suggest_game, R.string.suggest_game_prompt, Hue.Orange),
+        Suggestion(Lc.Schedule, R.string.suggest_automate, R.string.suggest_automate_prompt, Hue.Green),
     )
     var shown by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { shown = true }
-    Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        Column(Modifier.widthIn(max = ReadableWidth).padding(horizontal = 24.dp)) {
-            com.forkwiseai.app.ui.components.BrandOrb(Modifier.size(64.dp))
-            Spacer(Modifier.height(20.dp))
-            Text(greeting, style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.SemiBold))
+    val rise by androidx.compose.animation.core.animateFloatAsState(if (shown) 1f else 0f, androidx.compose.animation.core.tween(600, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "rise")
+    Box(modifier.fillMaxWidth()) {
+        Column(
+            Modifier.align(Alignment.Center).widthIn(max = ReadableWidth).padding(horizontal = 28.dp).graphicsLayer { alpha = rise; translationY = (1f - rise) * 30f },
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            com.forkwiseai.app.ui.components.BrandOrb(Modifier.size(72.dp))
+            Spacer(Modifier.height(24.dp))
+            Text(greeting, style = MaterialTheme.typography.headlineMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             Spacer(Modifier.height(8.dp))
-            Text(stringResource(R.string.home_subtitle), style = MaterialTheme.typography.bodyLarge, color = extra.subtle)
-            Spacer(Modifier.height(28.dp))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                suggestions.forEachIndexed { index, item ->
-                    val appear by androidx.compose.animation.core.animateFloatAsState(
-                        if (shown) 1f else 0f,
-                        androidx.compose.animation.core.tween(420, delayMillis = 80 + index * 70, easing = androidx.compose.animation.core.FastOutSlowInEasing),
-                        label = "chip",
-                    )
-                    Row(
-                        Modifier
-                            .graphicsLayer { alpha = appear; translationY = (1f - appear) * 24f }
-                            .clip(RoundedCornerShape(50))
-                            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                            .clickable { onSuggestion(context.getString(item.prompt)) }
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(item.icon, null, tint = item.hue.color(), modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(item.title), style = MaterialTheme.typography.labelLarge)
-                    }
+            Text(stringResource(R.string.home_subtitle), style = MaterialTheme.typography.bodyLarge, color = extra.subtle, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        }
+        androidx.compose.foundation.lazy.LazyRow(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 10.dp),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(suggestions.size) { index ->
+                val item = suggestions[index]
+                val appear by androidx.compose.animation.core.animateFloatAsState(
+                    if (shown) 1f else 0f,
+                    androidx.compose.animation.core.tween(420, delayMillis = 250 + index * 60, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+                    label = "chip",
+                )
+                Row(
+                    Modifier
+                        .graphicsLayer { alpha = appear; translationX = (1f - appear) * 40f }
+                        .clip(RoundedCornerShape(50))
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(50))
+                        .clickable { onSuggestion(context.getString(item.prompt)) }
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(item.icon, null, tint = extra.subtle, modifier = Modifier.size(17.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(item.title), style = MaterialTheme.typography.labelLarge)
                 }
             }
         }
@@ -373,14 +372,14 @@ fun ChatMenu(chat: ChatSummary, onDismiss: () -> Unit, onDeleted: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(Modifier.padding(bottom = 28.dp)) {
             Text(chat.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
-            SheetAction(Icons.Rounded.PushPin, stringResource(if (chat.pinned) R.string.unpin else R.string.pin)) {
+            SheetAction(Lc.PushPin, stringResource(if (chat.pinned) R.string.unpin else R.string.pin)) {
                 scope.launch {
                     runCatching { Api.patch("/api/chats/${chat.id}", jsonOf("pinned" to !chat.pinned)) }.onSuccess { Account.patchChat(chat.id, pinned = !chat.pinned) }
                     onDismiss()
                 }
             }
-            SheetAction(Icons.Rounded.DriveFileRenameOutline, stringResource(R.string.rename)) { renaming = true }
-            SheetAction(Icons.Rounded.Share, stringResource(R.string.share_chat)) {
+            SheetAction(Lc.DriveFileRenameOutline, stringResource(R.string.rename)) { renaming = true }
+            SheetAction(Lc.Share, stringResource(R.string.share_chat)) {
                 scope.launch {
                     try {
                         val data = Api.post("/api/chats/${chat.id}/share", jsonOf("visibility" to "public", "update" to true))
@@ -393,7 +392,7 @@ fun ChatMenu(chat: ChatSummary, onDismiss: () -> Unit, onDeleted: () -> Unit) {
                     onDismiss()
                 }
             }
-            SheetAction(Icons.Rounded.Delete, stringResource(R.string.delete_chat), danger = true) { deleting = true }
+            SheetAction(Lc.Delete, stringResource(R.string.delete_chat), danger = true) { deleting = true }
         }
     }
     if (renaming) {

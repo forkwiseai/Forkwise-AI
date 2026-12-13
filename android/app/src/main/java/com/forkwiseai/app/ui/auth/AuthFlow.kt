@@ -1,5 +1,6 @@
 package com.forkwiseai.app.ui.auth
 
+import com.forkwiseai.app.ui.components.Lc
 import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -13,9 +14,6 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.ui.draw.clip
-import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.TravelExplore
-import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -38,21 +36,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.automirrored.rounded.Login
-import androidx.compose.material.icons.automirrored.rounded.Send
-import androidx.compose.material.icons.rounded.Link
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.PersonAdd
-import androidx.compose.material.icons.rounded.Pin
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.material.icons.rounded.AlternateEmail
-import androidx.compose.material.icons.rounded.Language
-import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -95,6 +79,7 @@ import com.forkwiseai.app.data.str
 import com.forkwiseai.app.ui.Arrival
 import com.forkwiseai.app.ui.Incoming
 import com.forkwiseai.app.ui.components.PrimaryButton
+import com.forkwiseai.app.ui.components.pressScale
 import com.forkwiseai.app.ui.components.SecondaryButton
 import com.forkwiseai.app.ui.settings.LanguageSheet
 import com.forkwiseai.app.ui.theme.extra
@@ -213,7 +198,7 @@ private fun openGoogle(context: Context) {
 private fun Frame(onBack: (() -> Unit)?, content: @Composable () -> Unit) {
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) }
+            if (onBack != null) IconButton(onClick = onBack) { Icon(Lc.ArrowBack, stringResource(R.string.back)) }
         }
         Box(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 440.dp).fillMaxWidth().padding(horizontal = 24.dp)) {
@@ -231,9 +216,9 @@ private fun Welcome(google: Boolean, googleError: String, onGoogle: () -> Unit, 
     var languages by remember { mutableStateOf(false) }
     val uri = LocalUriHandler.current
     val features = listOf(
-        Triple(Icons.Rounded.Apps, R.string.feature_build_title, R.string.feature_build_text) to com.forkwiseai.app.ui.components.Hue.Blue,
-        Triple(Icons.Rounded.TravelExplore, R.string.feature_web_title, R.string.feature_web_text) to com.forkwiseai.app.ui.components.Hue.Teal,
-        Triple(Icons.Rounded.GraphicEq, R.string.feature_voice_title, R.string.feature_voice_text) to com.forkwiseai.app.ui.components.Hue.Pink,
+        Triple(Lc.Apps, R.string.feature_build_title, R.string.feature_build_text) to com.forkwiseai.app.ui.components.Hue.Blue,
+        Triple(Lc.TravelExplore, R.string.feature_web_title, R.string.feature_web_text) to com.forkwiseai.app.ui.components.Hue.Teal,
+        Triple(Lc.GraphicEq, R.string.feature_voice_title, R.string.feature_voice_text) to com.forkwiseai.app.ui.components.Hue.Pink,
     )
     val pager = androidx.compose.foundation.pager.rememberPagerState { features.size }
     LaunchedEffect(pager) {
@@ -244,7 +229,7 @@ private fun Welcome(google: Boolean, googleError: String, onGoogle: () -> Unit, 
     }
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.End) {
-            IconButton(onClick = { languages = true }) { Icon(Icons.Rounded.Language, stringResource(R.string.language), tint = extra.subtle) }
+            IconButton(onClick = { languages = true }) { Icon(Lc.Language, stringResource(R.string.language), tint = extra.subtle) }
         }
         com.forkwiseai.app.ui.components.BrandHero(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp))
         Column(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 440.dp).fillMaxWidth()) {
@@ -279,11 +264,11 @@ private fun Welcome(google: Boolean, googleError: String, onGoogle: () -> Unit, 
         }
         Column(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 440.dp).fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp)) {
             if (google) {
-                PrimaryButton(stringResource(R.string.continue_google), Modifier.fillMaxWidth(), leading = { color -> GoogleMark(color) }, onClick = onGoogle)
+                GoogleButton(stringResource(R.string.continue_google), Modifier.fillMaxWidth(), onGoogle)
                 Spacer(Modifier.height(10.dp))
-                SecondaryButton(stringResource(R.string.continue_email), Modifier.fillMaxWidth(), icon = Icons.Rounded.AlternateEmail, onClick = onEmail)
+                PrimaryButton(stringResource(R.string.continue_email), Modifier.fillMaxWidth(), icon = Lc.Email, onClick = onEmail)
             } else {
-                PrimaryButton(stringResource(R.string.continue_email), Modifier.fillMaxWidth(), icon = Icons.Rounded.AlternateEmail, onClick = onEmail)
+                PrimaryButton(stringResource(R.string.continue_email), Modifier.fillMaxWidth(), icon = Lc.AlternateEmail, onClick = onEmail)
             }
             androidx.compose.animation.AnimatedVisibility(googleError.isNotBlank()) {
                 Text(googleError, color = extra.danger, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 10.dp))
@@ -320,10 +305,10 @@ fun Field(
     var visible by remember { mutableStateOf(false) }
     // Every single-line field gets a leading icon, so forms look the same across the app.
     val leading = icon ?: when {
-        secret -> Icons.Rounded.Lock
-        keyboard == KeyboardType.Email -> Icons.Rounded.AlternateEmail
-        keyboard == KeyboardType.NumberPassword -> Icons.Rounded.Pin
-        keyboard == KeyboardType.Uri -> Icons.Rounded.Link
+        secret -> Lc.Lock
+        keyboard == KeyboardType.Email -> Lc.AlternateEmail
+        keyboard == KeyboardType.NumberPassword -> Lc.Pin
+        keyboard == KeyboardType.Uri -> Lc.Link
         else -> null
     }
     OutlinedTextField(
@@ -343,7 +328,7 @@ fun Field(
         trailingIcon = if (secret) {
             {
                 IconButton(onClick = { visible = !visible }) {
-                    Icon(if (visible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, stringResource(if (visible) R.string.hide_password else R.string.show_password))
+                    Icon(if (visible) Lc.VisibilityOff else Lc.Visibility, stringResource(if (visible) R.string.hide_password else R.string.show_password))
                 }
             }
         } else null,
@@ -403,7 +388,7 @@ private fun SignIn(email: String, setEmail: (String) -> Unit, onBack: () -> Unit
         TextButton(onClick = onForgot, modifier = Modifier.padding(top = 4.dp)) { Text(stringResource(R.string.forgot_password), color = extra.subtle) }
         ErrorText(error)
         Spacer(Modifier.height(16.dp))
-        PrimaryButton(stringResource(R.string.sign_in), Modifier.fillMaxWidth(), enabled = email.isNotBlank() && password.isNotBlank(), busy = busy, icon = Icons.AutoMirrored.Rounded.Login) { submit() }
+        PrimaryButton(stringResource(R.string.sign_in), Modifier.fillMaxWidth(), enabled = email.isNotBlank() && password.isNotBlank(), busy = busy, icon = Lc.Login) { submit() }
         TextButton(onClick = onSignUp, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text(stringResource(R.string.no_account), color = MaterialTheme.colorScheme.onSurface) }
     }
 }
@@ -432,14 +417,14 @@ private fun SignUp(email: String, setEmail: (String) -> Unit, onBack: () -> Unit
     }
     Frame(onBack) {
         Heading(stringResource(R.string.sign_up), stringResource(R.string.welcome_text))
-        Field(name, { name = it }, stringResource(R.string.name), icon = Icons.Rounded.Person)
+        Field(name, { name = it }, stringResource(R.string.name), icon = Lc.Person)
         Spacer(Modifier.height(12.dp))
         Field(email, setEmail, stringResource(R.string.email), keyboard = KeyboardType.Email)
         Spacer(Modifier.height(12.dp))
         Field(password, { password = it }, stringResource(R.string.password), secret = true, last = true, onDone = { submit() }, supporting = stringResource(R.string.password_hint))
         ErrorText(error)
         Spacer(Modifier.height(16.dp))
-        PrimaryButton(stringResource(R.string.sign_up), Modifier.fillMaxWidth(), enabled = ready, busy = busy, icon = Icons.Rounded.PersonAdd) { submit() }
+        PrimaryButton(stringResource(R.string.sign_up), Modifier.fillMaxWidth(), enabled = ready, busy = busy, icon = Lc.PersonAdd) { submit() }
         Text(stringResource(R.string.terms_line), style = MaterialTheme.typography.bodySmall, color = extra.subtle, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 14.dp))
         TextButton(onClick = onSignIn, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) { Text(stringResource(R.string.have_account), color = MaterialTheme.colorScheme.onSurface) }
     }
@@ -494,7 +479,7 @@ private fun CodeStep(
         ErrorText(error)
         if (note.isNotBlank()) Text(note, color = extra.success, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 12.dp))
         Spacer(Modifier.height(16.dp))
-        PrimaryButton(stringResource(R.string.continue_), Modifier.fillMaxWidth(), enabled = code.isNotBlank(), busy = busy, icon = Icons.AutoMirrored.Rounded.ArrowForward) { go() }
+        PrimaryButton(stringResource(R.string.continue_), Modifier.fillMaxWidth(), enabled = code.isNotBlank(), busy = busy, icon = Lc.ArrowForward) { go() }
         if (resend != null) {
             TextButton(
                 onClick = { scope.launch { runCatching { resend() }.onSuccess { note = sent }.onFailure { error = it.message ?: "" } } },
@@ -516,7 +501,7 @@ private fun Forgot(email: String, setEmail: (String) -> Unit, onBack: () -> Unit
         ErrorText(error)
         if (done) Text(stringResource(R.string.reset_sent), color = extra.success, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 12.dp))
         Spacer(Modifier.height(16.dp))
-        PrimaryButton(stringResource(R.string.send_link), Modifier.fillMaxWidth(), enabled = email.contains("@") && !done, busy = busy, icon = Icons.AutoMirrored.Rounded.Send) {
+        PrimaryButton(stringResource(R.string.send_link), Modifier.fillMaxWidth(), enabled = email.contains("@") && !done, busy = busy, icon = Lc.Send) {
             busy = true; error = ""
             scope.launch {
                 try {
@@ -531,13 +516,31 @@ private fun Forgot(email: String, setEmail: (String) -> Unit, onBack: () -> Unit
     }
 }
 
-/** The letter G in a ring: says "Google" without copying the Google logo artwork. */
+/**
+ * Google's own sign-in button style: the official four-colour "G" on a neutral button
+ * (white with a grey border in light mode, near-black in dark mode), as Google's branding rules ask.
+ */
 @Composable
-private fun GoogleMark(color: androidx.compose.ui.graphics.Color) {
-    Box(
-        Modifier.size(22.dp).border(1.6.dp, color, androidx.compose.foundation.shape.CircleShape),
-        contentAlignment = Alignment.Center,
+private fun GoogleButton(text: String, modifier: Modifier, onClick: () -> Unit) {
+    val dark = extra.dark
+    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    Row(
+        modifier
+            .then(Modifier.pressScale(source))
+            .height(52.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (dark) androidx.compose.ui.graphics.Color(0xFF131314) else androidx.compose.ui.graphics.Color.White)
+            .border(1.dp, if (dark) androidx.compose.ui.graphics.Color(0xFF8E918F) else androidx.compose.ui.graphics.Color(0xFF747775), RoundedCornerShape(16.dp))
+            .clickable(interactionSource = source, indication = androidx.compose.material3.ripple(), onClick = onClick),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text("G", color = color, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold, fontSize = 13.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.SansSerif))
+        Image(painterResource(R.drawable.br_google), null, Modifier.size(20.dp))
+        Spacer(Modifier.width(12.dp))
+        Text(
+            text,
+            style = MaterialTheme.typography.labelLarge,
+            color = if (dark) androidx.compose.ui.graphics.Color(0xFFE3E3E3) else androidx.compose.ui.graphics.Color(0xFF1F1F1F),
+        )
     }
 }

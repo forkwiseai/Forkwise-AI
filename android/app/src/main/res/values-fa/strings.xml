@@ -111,7 +111,7 @@
     <string name="reads_images">عکس می‌خواند</string>
     <string name="context_size">حافظهٔ %1$dK</string>
     <string name="your_api">API شما</string>
-    <string name="thought_for">فکر کرد</string>
+    <string name="thought_for">روند فکر کردن</string>
     <string name="steps">%1$d گام</string>
     <string name="reconnecting">در حال اتصال دوباره…</string>
     <string name="chat_not_found">این گفتگو دیگر وجود ندارد.</string>
@@ -331,4 +331,6 @@
     <string name="feature_web_text">جستجو می‌کند، صفحه‌ها را باز می‌کند و همهٔ منابع را نشان می‌دهد.</string>
     <string name="feature_voice_title">با آن حرف بزنید</string>
     <string name="feature_voice_text">یک گفتگوی واقعی: حرف بزنید، وسط حرفش بپرید و جواب را بشنوید.</string>
+    <string name="steps_earlier">%1$d گام قبلی</string>
+    <string name="thinking_now">در حال فکر کردن</string>
 </resources>

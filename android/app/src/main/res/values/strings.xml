@@ -124,7 +124,7 @@
     <string name="your_api">Your API</string>
 
     <!-- Chat -->
-    <string name="thought_for">Thought</string>
+    <string name="thought_for">Thought process</string>
     <string name="steps">%1$d steps</string>
     <string name="reconnecting">Reconnecting…</string>
     <string name="chat_not_found">This chat doesn\'t exist anymore.</string>
@@ -284,7 +284,7 @@
     <string name="t_advisor">Asked the advisor</string>
     <string name="t_preview">Opened the live preview</string>
     <string name="t_looked_at">Looked at</string>
-    <string name="t_web">Searched the web for</string>
+    <string name="t_web">Searched the web</string>
     <string name="t_research">Researched</string>
     <string name="t_browser">Used the browser</string>
     <string name="t_github">Used GitHub</string>
@@ -356,4 +356,6 @@
     <string name="feature_web_text">Searches, opens the pages and shows you every source.</string>
     <string name="feature_voice_title">Talk to it</string>
     <string name="feature_voice_text">A real conversation: speak, interrupt, and get answers out loud.</string>
+    <string name="steps_earlier">%1$d earlier steps</string>
+    <string name="thinking_now">Thinking</string>
 </resources>

@@ -1,5 +1,6 @@
 package com.forkwiseai.app.ui.more
 
+import com.forkwiseai.app.ui.components.Lc
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.Image
@@ -12,17 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Apps
-import androidx.compose.material.icons.rounded.Code
-import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.Email
-import androidx.compose.material.icons.rounded.Language
-import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.PrivacyTip
-import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.Storefront
-import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -73,31 +63,31 @@ fun AboutScreen(onBack: () -> Unit, go: (String) -> Unit) {
             }
             SectionTitle(stringResource(R.string.made_by))
             Group {
-                ListRow(Icons.Rounded.Person, stringResource(R.string.developer), stringResource(R.string.developer_name), hue = Hue.Blue)
+                ListRow(Lc.Person, stringResource(R.string.developer), stringResource(R.string.developer_name), hue = Hue.Blue)
                 GroupDivider()
-                ListRow(Icons.Rounded.Storefront, stringResource(R.string.publisher), stringResource(R.string.publisher_name), hue = Hue.Orange)
+                ListRow(Lc.Storefront, stringResource(R.string.publisher), stringResource(R.string.publisher_name), hue = Hue.Orange)
                 GroupDivider()
-                ListRow(Icons.Rounded.Email, stringResource(R.string.contact), "info@forkwiseai.com", onClick = {
+                ListRow(Lc.Email, stringResource(R.string.contact), "info@forkwiseai.com", onClick = {
                     runCatching { context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:info@forkwiseai.com"))) }
                 }, hue = Hue.Blue)
                 GroupDivider()
-                ListRow(Icons.Rounded.Language, stringResource(R.string.website), "forkwiseai.com", onClick = { uri.openUri(Api.site) }, hue = Hue.Teal)
+                ListRow(Lc.Language, stringResource(R.string.website), "forkwiseai.com", onClick = { uri.openUri(Api.site) }, hue = Hue.Teal)
             }
             SectionTitle(stringResource(Store.current(context).label))
             Group {
-                ListRow(Icons.Rounded.Star, stringResource(R.string.rate_app), onClick = { Store.rate(context) }, hue = Hue.Amber)
+                ListRow(Lc.Star, stringResource(R.string.rate_app), onClick = { Store.rate(context) }, hue = Hue.Amber)
                 GroupDivider()
-                ListRow(Icons.Rounded.SystemUpdate, stringResource(R.string.check_updates), onClick = { Store.page(context) }, hue = Hue.Green)
+                ListRow(Lc.SystemUpdate, stringResource(R.string.check_updates), onClick = { Store.page(context) }, hue = Hue.Green)
                 GroupDivider()
-                ListRow(Icons.Rounded.Apps, stringResource(R.string.more_apps), onClick = { Store.developer(context) }, hue = Hue.Blue)
+                ListRow(Lc.Apps, stringResource(R.string.more_apps), onClick = { Store.developer(context) }, hue = Hue.Blue)
             }
             SectionTitle(stringResource(R.string.legal))
             Group {
-                ListRow(Icons.Rounded.Description, stringResource(R.string.terms), onClick = { uri.openUri(Api.site + "/terms") }, hue = Hue.Slate)
+                ListRow(Lc.Description, stringResource(R.string.terms), onClick = { uri.openUri(Api.site + "/terms") }, hue = Hue.Slate)
                 GroupDivider()
-                ListRow(Icons.Rounded.PrivacyTip, stringResource(R.string.privacy), onClick = { uri.openUri(Api.site + "/privacy") }, hue = Hue.Green)
+                ListRow(Lc.PrivacyTip, stringResource(R.string.privacy), onClick = { uri.openUri(Api.site + "/privacy") }, hue = Hue.Green)
                 GroupDivider()
-                ListRow(Icons.Rounded.Code, stringResource(R.string.open_source), onClick = { go(Routes.LICENSES) }, hue = Hue.Violet)
+                ListRow(Lc.Code, stringResource(R.string.open_source), onClick = { go(Routes.LICENSES) }, hue = Hue.Violet)
             }
             Text(
                 stringResource(R.string.package_line, context.packageName),
@@ -121,7 +111,10 @@ fun LicensesScreen(onBack: () -> Unit) {
                 "Kotlin, kotlinx.coroutines, kotlinx.serialization" to "Apache License 2.0 · JetBrains",
                 "OkHttp" to "Apache License 2.0 · Square, Inc.",
                 "Coil" to "Apache License 2.0 · Coil Contributors",
-                "Material Symbols" to "Apache License 2.0 · Google",
+                "Lucide icons" to "ISC License · Lucide Contributors",
+                "Simple Icons (service logos)" to "CC0 1.0 · Simple Icons Contributors. Logos belong to their owners.",
+                "Google \"G\" logo" to "Used as Google's sign-in branding guidelines describe. Google is a trademark of Google LLC.",
+                "Inter" to "SIL Open Font License 1.1 · Rasmus Andersson",
             ).forEach { (name, license) ->
                 Text(name, style = MaterialTheme.typography.titleSmall)
                 Text(license, style = MaterialTheme.typography.bodySmall, color = extra.subtle, modifier = Modifier.padding(bottom = 14.dp))
@@ -148,7 +141,7 @@ fun RatePrompt() {
     if (show) {
         AlertDialog(
             onDismissRequest = { show = false },
-            icon = { androidx.compose.material3.Icon(Icons.Rounded.Star, null, tint = extra.warning) },
+            icon = { androidx.compose.material3.Icon(Lc.Star, null, tint = extra.warning) },
             title = { Text(stringResource(R.string.rate_title)) },
             text = { Text(stringResource(R.string.rate_text)) },
             confirmButton = { TextButton(onClick = { show = false; Store.rate(context) }) { Text(stringResource(R.string.rate_now)) } },

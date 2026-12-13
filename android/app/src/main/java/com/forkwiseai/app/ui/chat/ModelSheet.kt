@@ -1,5 +1,6 @@
 package com.forkwiseai.app.ui.chat
 
+import com.forkwiseai.app.ui.components.Lc
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -17,9 +18,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -64,7 +62,7 @@ fun ModelSheet(selected: String, effort: String, onPick: (String) -> Unit, onEff
                     value = query,
                     onValueChange = { query = it },
                     placeholder = { Text(stringResource(R.string.search_models)) },
-                    leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                    leadingIcon = { Icon(Lc.Search, null) },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
@@ -119,6 +117,11 @@ private fun ModelRow(model: Model, selected: Boolean, onClick: () -> Unit) {
             .alpha(if (model.available) 1f else 0.6f),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {
+            val logo = com.forkwiseai.app.ui.components.Brand.of(model.vendor, model.key) ?: com.forkwiseai.app.ui.components.Lc.AutoAwesome
+            Icon(logo, null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(18.dp))
+        }
+        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(model.label, style = MaterialTheme.typography.bodyLarge)
@@ -139,6 +142,6 @@ private fun ModelRow(model: Model, selected: Boolean, onClick: () -> Unit) {
             if (details.isNotBlank()) Text(details, style = MaterialTheme.typography.bodySmall, color = extra.subtle)
             if (!model.available && model.unavailableText.isNotBlank()) Text(model.unavailableText, style = MaterialTheme.typography.bodySmall, color = extra.warning)
         }
-        if (selected) Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp))
+        if (selected) Icon(Lc.Check, null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp))
     }
 }

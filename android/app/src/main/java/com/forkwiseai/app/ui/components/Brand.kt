@@ -40,11 +40,13 @@ fun BrandOrb(modifier: Modifier = Modifier) {
     val time = rememberInfiniteTransition(label = "orb")
     val turn by time.animateFloat(0f, 360f, infiniteRepeatable(tween(7000, easing = LinearEasing)), label = "turn")
     val breath by time.animateFloat(0.94f, 1.04f, infiniteRepeatable(tween(2200, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "breath")
-    val colors = listOf(Hue.Blue.color(), Hue.Teal.color(), Hue.Green.color(), Hue.Violet.color(), Hue.Blue.color())
+    // One ink, fading round the ring like light catching an edge.
+    val ink = MaterialTheme.colorScheme.onSurface
+    val colors = listOf(ink.copy(alpha = 0.04f), ink.copy(alpha = 0.18f), ink.copy(alpha = 0.7f), ink.copy(alpha = 0.18f), ink.copy(alpha = 0.04f))
     Box(modifier, contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize().graphicsLayer { rotationZ = turn; scaleX = breath; scaleY = breath }) {
-            drawCircle(Brush.sweepGradient(colors.map { it.copy(alpha = 0.9f) }), radius = size.minDimension / 2 - 2.dp.toPx(), style = Stroke(2.5.dp.toPx()))
-            drawCircle(Brush.radialGradient(listOf(colors[0].copy(alpha = 0.16f), Color.Transparent)), radius = size.minDimension / 2)
+            drawCircle(Brush.sweepGradient(colors), radius = size.minDimension / 2 - 2.dp.toPx(), style = Stroke(1.8.dp.toPx()))
+            drawCircle(Brush.radialGradient(listOf(ink.copy(alpha = 0.06f), Color.Transparent)), radius = size.minDimension / 2)
         }
         Image(painterResource(R.drawable.splash_mark), null, Modifier.fillMaxSize(0.62f))
     }

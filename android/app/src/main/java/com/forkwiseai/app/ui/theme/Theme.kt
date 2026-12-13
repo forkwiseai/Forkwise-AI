@@ -54,19 +54,19 @@ private val Dark = darkColorScheme(
     secondaryContainer = Color(0xFF2B2A27),
     onSecondaryContainer = Color(0xFFECEAE4),
     tertiary = Color(0xFF6EA6F0),
-    background = Color(0xFF141413),
+    background = Color(0xFF121211),
     onBackground = Color(0xFFECEAE4),
-    surface = Color(0xFF141413),
+    surface = Color(0xFF121211),
     onSurface = Color(0xFFECEAE4),
     surfaceVariant = Color(0xFF22211F),
     onSurfaceVariant = Color(0xFFA6A39B),
     surfaceContainerLowest = Color(0xFF0F0F0E),
-    surfaceContainerLow = Color(0xFF191918),
-    surfaceContainer = Color(0xFF1D1C1B),
-    surfaceContainerHigh = Color(0xFF242321),
-    surfaceContainerHighest = Color(0xFF2C2B28),
-    outline = Color(0xFF3B3A37),
-    outlineVariant = Color(0xFF2A2927),
+    surfaceContainerLow = Color(0xFF1A1A18),
+    surfaceContainer = Color(0xFF1E1E1C),
+    surfaceContainerHigh = Color(0xFF252523),
+    surfaceContainerHighest = Color(0xFF2E2E2B),
+    outline = Color(0xFF363532),
+    outlineVariant = Color(0xFF262624),
     error = Color(0xFFEF7A72),
     onError = Color(0xFF1A0605),
     inverseSurface = Color(0xFFECEAE4),
@@ -104,6 +104,13 @@ private val Light = lightColorScheme(
     scrim = Color(0x99000000),
 )
 
+/** Inter for Latin scripts: clean and even, made for screens. Persian and Arabic use Vazirmatn. */
+private val Inter = FontFamily(
+    Font(R.font.inter_regular, FontWeight.Normal),
+    Font(R.font.inter_medium, FontWeight.Medium),
+    Font(R.font.inter_semibold, FontWeight.SemiBold),
+)
+
 private val Vazirmatn = FontFamily(
     Font(R.font.vazirmatn_regular, FontWeight.Normal),
     Font(R.font.vazirmatn_medium, FontWeight.Medium),
@@ -116,12 +123,12 @@ fun typography(family: FontFamily): Typography {
     return Typography(
         displayLarge = base.displayLarge.f(), displayMedium = base.displayMedium.f(), displaySmall = base.displaySmall.f(),
         headlineLarge = base.headlineLarge.f().copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-0.4).sp),
-        headlineMedium = base.headlineMedium.f().copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-0.3).sp),
+        headlineMedium = base.headlineMedium.f().copy(fontWeight = FontWeight.SemiBold, fontSize = 27.sp, lineHeight = 34.sp, letterSpacing = (-0.6).sp),
         headlineSmall = base.headlineSmall.f().copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp),
         titleLarge = base.titleLarge.f().copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-0.1).sp),
-        titleMedium = base.titleMedium.f().copy(fontWeight = FontWeight.Medium),
+        titleMedium = base.titleMedium.f().copy(fontWeight = FontWeight.SemiBold, fontSize = 16.sp, letterSpacing = (-0.1).sp),
         titleSmall = base.titleSmall.f().copy(fontWeight = FontWeight.Medium),
-        bodyLarge = base.bodyLarge.f().copy(fontSize = 16.sp, lineHeight = 25.sp, letterSpacing = 0.1.sp),
+        bodyLarge = base.bodyLarge.f().copy(fontSize = 16.sp, lineHeight = 25.sp, letterSpacing = 0.sp),
         bodyMedium = base.bodyMedium.f().copy(fontSize = 14.5.sp, lineHeight = 21.sp),
         bodySmall = base.bodySmall.f().copy(fontSize = 12.5.sp, lineHeight = 17.sp),
         labelLarge = base.labelLarge.f().copy(fontWeight = FontWeight.Medium, fontSize = 14.5.sp),
@@ -141,9 +148,9 @@ fun ForkwiseTheme(content: @Composable () -> Unit) {
     }
     val colors: ColorScheme = if (dark) Dark else Light
     val language = LocalConfiguration.current.locales[0].language
-    val family = if (language == "fa" || language == "ar" || language == "ur") Vazirmatn else FontFamily.Default
+    val family = if (language == "fa" || language == "ar" || language == "ur") Vazirmatn else if (language in listOf("zh", "ja", "ko", "hi")) FontFamily.Default else Inter
     val extra = if (dark) {
-        Extra(Color(0xFF6EA6F0), Color(0xFF55C08A), Color(0xFFE2B15A), Color(0xFFEF7A72), Color(0xFFA6A39B), Color(0xFF6D6A63), Color(0xFF1B1B19), Color(0xFF2A2926), true)
+        Extra(Color(0xFF6EA6F0), Color(0xFF55C08A), Color(0xFFE2B15A), Color(0xFFEF7A72), Color(0xFFA6A39B), Color(0xFF6D6A63), Color(0xFF191918), Color(0xFF272725), true)
     } else {
         Extra(Color(0xFF2E6FCB), Color(0xFF23885A), Color(0xFFB07A12), Color(0xFFC9423A), Color(0xFF6A675F), Color(0xFF9B988F), Color(0xFFF1EFEA), Color(0xFFEDEBE5), false)
     }

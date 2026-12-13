@@ -1,5 +1,6 @@
 package com.forkwiseai.app.ui.chat
 
+import com.forkwiseai.app.ui.components.Lc
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -19,9 +20,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -314,7 +312,7 @@ fun CodeBlock(language: String, code: String) {
         Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(language.ifBlank { "code" }, style = MaterialTheme.typography.labelMedium, color = extra.subtle, modifier = Modifier.weight(1f))
             IconButton(onClick = { clipboard.setText(AnnotatedString(code)); copied = true }) {
-                Icon(if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy, stringResource(if (copied) R.string.copied else R.string.copy), tint = extra.subtle, modifier = Modifier.size(18.dp))
+                Icon(if (copied) Lc.Check else Lc.ContentCopy, stringResource(if (copied) R.string.copied else R.string.copy), tint = extra.subtle, modifier = Modifier.size(18.dp))
             }
         }
         SelectionContainer {
