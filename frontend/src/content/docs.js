@@ -626,7 +626,7 @@ On forkwiseai.com the address must be a public **https** URL. If you [self-host 
   "self-hosting": {
     title: "Self-hosting",
     summary: "Run your own Forkwise from the open-source code, on a laptop or a server.",
-    body: `The Forkwise core, the agent and the web app, is open source under the AGPL-3.0 license. The code is at [github.com/hoomanyyy/Forkwise-AI](https://github.com/hoomanyyy/Forkwise-AI).
+    body: `The Forkwise core, the agent and the web app, is open source under the AGPL-3.0 license. The code is at [github.com/forkwiseai/Forkwise-AI](https://github.com/forkwiseai/Forkwise-AI).
 
 ## What you need
 
@@ -637,7 +637,7 @@ On forkwiseai.com the address must be a public **https** URL. If you [self-host 
 ## Run it on your laptop
 
 \`\`\`bash
-git clone https://github.com/hoomanyyy/Forkwise-AI forkwise
+git clone https://github.com/forkwiseai/Forkwise-AI forkwise
 cd forkwise/backend
 cp .env.example .env
 pip install -r requirements.txt
@@ -679,7 +679,7 @@ Set \`SANDBOX=docker\`. Each chat then gets its own container with the limits in
 On Ubuntu 22.04 or newer, with a domain pointed at the server:
 
 \`\`\`bash
-curl -fsSL https://raw.githubusercontent.com/hoomanyyy/Forkwise-AI/main/backend/deploy/install.sh -o install.sh
+curl -fsSL https://raw.githubusercontent.com/forkwiseai/Forkwise-AI/main/backend/deploy/install.sh -o install.sh
 sudo LLM_API_KEY=sk-... LLM_MODELS="model-id=Label" bash install.sh --api-domain api.example.com --site https://example.com
 \`\`\`
 
