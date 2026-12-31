@@ -1,6 +1,7 @@
 import asyncio
 import re
 import json
+import threading
 import time
 import traceback
 from app import db, config, pricing, plans
@@ -9,6 +10,70 @@ from app.agent import llm, tools, specs, prompt, checkpoints, sandbox, integrati
 
 RUNS = {}
 ACTIVE = {}
+# Admission control: run_id -> user_id for every run that holds a concurrency slot, from the
+# moment start() accepts it until run_main() ends (done, error, stopped or cancelled). Usage is
+# only written to the DB when a run ends, so this registry is what stops parallel chats from
+# each spending the full daily/weekly allowance, and what caps total sandbox load on the host.
+ADMITTED = {}
+_ADMISSION_LOCK = threading.Lock()
+
+
+class AdmissionError(Exception):
+    """A new run was refused because a concurrency limit is already reached (HTTP 429)."""
+
+
+def _admission_message(user, model, mine, limit, total):
+    if limit > 0 and mine >= limit:
+        if model and model.get("own"):
+            return ("You already have " + str(mine) + " task(s) running. Tasks on your own API key "
+                    "allow " + str(limit) + " at a time -- wait for one to finish, then send again.")
+        return ("You already have " + str(mine) + " task(s) running. Your plan allows " + str(limit) +
+                " at a time -- wait for one to finish, then send again. "
+                "Upgrade in Plan and usage for a higher limit.")
+    return ("Forkwise is at capacity right now: " + str(total) + " tasks are already running. "
+            "Wait a minute and send again.")
+
+
+def admission_error(user, model=None):
+    """The refusal message if a new run for this user would exceed a concurrency limit, else
+    None. Advisory only (for callers that must not create rows before starting); start() makes
+    the binding check atomically with registration."""
+    with _ADMISSION_LOCK:
+        mine = sum(1 for owner in ADMITTED.values() if owner == user["id"])
+        limit = plans.concurrent_limit(user, model)
+        if limit > 0 and mine >= limit:
+            return _admission_message(user, model, mine, limit, len(ADMITTED))
+        if config.CONCURRENT_GLOBAL > 0 and len(ADMITTED) >= config.CONCURRENT_GLOBAL:
+            return _admission_message(user, model, mine, limit, len(ADMITTED))
+    return None
+
+
+def _admit(run_id, chat_id, user, model):
+    """Atomically check the per-user and global caps and register the run's slot. Holding the
+    lock across check-and-register means parallel sends cannot all pass the check before any
+    of them is counted. Raises AdmissionError; on success the caller owns the slot and must
+    release it with _release() on every exit path."""
+    with _ADMISSION_LOCK:
+        if chat_id in ACTIVE:
+            raise AdmissionError("A task is already running in this chat. Wait for it to finish, then send again.")
+        mine = sum(1 for owner in ADMITTED.values() if owner == user["id"])
+        limit = plans.concurrent_limit(user, model)
+        if limit > 0 and mine >= limit:
+            raise AdmissionError(_admission_message(user, model, mine, limit, len(ADMITTED)))
+        if config.CONCURRENT_GLOBAL > 0 and len(ADMITTED) >= config.CONCURRENT_GLOBAL:
+            raise AdmissionError(_admission_message(user, model, mine, limit, len(ADMITTED)))
+        ADMITTED[run_id] = user["id"]
+        ACTIVE[chat_id] = run_id
+
+
+def _release(run_id, chat_id):
+    """Free a run's concurrency slot. Idempotent, and never removes a newer run's ACTIVE entry."""
+    with _ADMISSION_LOCK:
+        ADMITTED.pop(run_id, None)
+        if ACTIVE.get(chat_id) == run_id:
+            ACTIVE.pop(chat_id, None)
+
+
 KEEP_IMAGES = 2
 KEEP_FULL_OUTPUTS = 14
 MASK_OVER = 1800
@@ -1656,6 +1721,19 @@ async def prompt_core(event):
 
 
 async def run_main(run, first_text):
+    # The concurrency slot is freed here, whatever happens inside: normal finish, error,
+    # approval timeout (wait_for_user returns and the run ends), user stop, or the task being
+    # cancelled outright (CancelledError is not caught by _run_main's handlers).
+    try:
+        await _run_main(run, first_text)
+    finally:
+        run.done = True
+        if not run.finished_at:
+            run.finished_at = time.time()
+        _release(run.id, run.chat["id"])
+
+
+async def _run_main(run, first_text):
     status = "done"
     error_text = ""
     final_text = ""
@@ -1901,7 +1979,7 @@ async def run_main(run, first_text):
         await make_title(run, first_text, final_text)
     run.done = True
     run.finished_at = time.time()
-    ACTIVE.pop(run.chat["id"], None)
+    _release(run.id, run.chat["id"])
     run.emit("done", {"status": status})
 
 
@@ -2073,13 +2151,23 @@ def start(chat, user, project, text, meta, effort=""):
     if model is not None and not user.get("is_admin") and plans.active_plan(user) == "free" and not model.get("own"):
         model = dict(model, plan_scope="free")  # failover stays on free and open-weight models
     run_id = db.new_id("r_")
-    message_id = save_message(chat["id"], "user", text, meta=meta)
-    db.insert("runs", {"id": run_id, "chat_id": chat["id"], "user_id": user["id"], "status": "running", "first_message_id": message_id, "started_at": db.now()})
-    run = Run(run_id, chat, user, project, model, effort)
-    RUNS[run_id] = run
-    ACTIVE[chat["id"]] = run_id
-    run.emit("start", {"run_id": run_id, "message_id": message_id, "model": model["label"] if model else ""})
-    asyncio.get_running_loop().create_task(run_main(run, text))
+    # Admit before saving anything: a refused run leaves no message, no run row and no slot,
+    # and the check-and-register is atomic, so parallel sends cannot slip past the caps.
+    _admit(run_id, chat["id"], user, model)
+    try:
+        message_id = save_message(chat["id"], "user", text, meta=meta)
+        db.insert("runs", {"id": run_id, "chat_id": chat["id"], "user_id": user["id"], "status": "running", "first_message_id": message_id, "started_at": db.now()})
+        run = Run(run_id, chat, user, project, model, effort)
+        RUNS[run_id] = run
+        run.emit("start", {"run_id": run_id, "message_id": message_id, "model": model["label"] if model else ""})
+        task = asyncio.get_running_loop().create_task(run_main(run, text))
+        # Backstop: a task cancelled before its first step never enters run_main's finally.
+        task.add_done_callback(lambda _task, run_id=run_id, chat_id=chat["id"]: _release(run_id, chat_id))
+    except BaseException:
+        # Setup failed (or no running loop): the slot must not leak. run_main's finally
+        # handles release once the task exists.
+        _release(run_id, chat["id"])
+        raise
     return run, message_id
 
 

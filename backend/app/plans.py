@@ -21,6 +21,19 @@ def limits():
     return {"free": config.FREE_DAILY_TOKENS, "pro": config.PRO_DAILY_TOKENS, "premium": config.PREMIUM_DAILY_TOKENS}
 
 
+def concurrent_limit(user, model=None):
+    """How many tasks this user may run at once (0 = no per-user limit; admins are exempt,
+    as they are from the usage limits, but the global host cap in runs.py still applies).
+    Tasks on the user's own API key (BYOK) use their own limit: they cost no model money,
+    but each one still holds a sandbox."""
+    if user.get("is_admin"):
+        return 0
+    if model and model.get("own"):
+        return max(0, config.CONCURRENT_BYOK)
+    return max(0, {"free": config.CONCURRENT_FREE, "pro": config.CONCURRENT_PRO,
+                   "premium": config.CONCURRENT_PREMIUM}[active_plan(user)])
+
+
 def daily_limit(user):
     # Token caps now apply to the free plan only; paid plans are limited by model cost (limit_state).
     if active_plan(user) != "free":

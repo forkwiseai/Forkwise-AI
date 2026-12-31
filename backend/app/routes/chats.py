@@ -371,7 +371,10 @@ async def send_message(chat_id: str, body: NewMessage, request: Request):
     project = None
     if chat["project_id"]:
         project = db.one_row("SELECT * FROM projects WHERE id = ?", (chat["project_id"],))
-    run, message_id = runs.start(chat, user, project, text, meta, effort)
+    try:
+        run, message_id = runs.start(chat, user, project, text, meta, effort)
+    except runs.AdmissionError as problem:
+        raise HTTPException(status_code=429, detail=str(problem))
     return {"run_id": run.id, "message_id": message_id, "queued": False}
 
 

@@ -242,7 +242,10 @@ def launch(row):
         if runs.ACTIVE.get(chat["id"]):
             return ""
         project = db.one_row("SELECT * FROM projects WHERE id = ?", (chat["project_id"],)) if chat["project_id"] else None
-        run, message_id = runs.start(chat, user, project, row["prompt"] + note, {"scheduled": row["id"]})
+        try:
+            run, message_id = runs.start(chat, user, project, row["prompt"] + note, {"scheduled": row["id"]})
+        except runs.AdmissionError:
+            return ""  # at the concurrency cap: skip this firing, like an over-budget user
         run.unattended = True
         run.grants = grants
         return chat["id"]
@@ -257,11 +260,16 @@ def launch(row):
     model = providers.find(user["id"], row["model"] or db.load_json(user["settings"], {}).get("model") or "")
     if model is None:
         return ""
+    if runs.admission_error(user, model) is not None:
+        return ""  # at the concurrency cap: skip without leaving an empty chat behind
     chat_id = db.new_id("c_")
     created = db.now()
     db.insert("chats", {"id": chat_id, "user_id": user["id"], "project_id": project_id, "title": row["name"], "model": model["key"], "mode": "auto", "kind": row["kind"], "workspace_id": workspace_id, "created_at": created, "updated_at": created})
     chat = db.one_row("SELECT * FROM chats WHERE id = ?", (chat_id,))
-    run, message_id = runs.start(chat, user, project, row["prompt"] + note, {"scheduled": row["id"]})
+    try:
+        run, message_id = runs.start(chat, user, project, row["prompt"] + note, {"scheduled": row["id"]})
+    except runs.AdmissionError:
+        return ""  # lost a race for the last slot after the pre-check above
     run.unattended = True
     run.grants = grants
     return chat_id

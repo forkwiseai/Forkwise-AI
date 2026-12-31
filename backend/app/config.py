@@ -96,6 +96,15 @@ FREE_WEEKLY_TOKENS = number("FREE_WEEKLY_TOKENS", 0)
 INPUT_TOKEN_WEIGHT = float(text("INPUT_TOKEN_WEIGHT", "0.35") or "0.35")
 # A task that started under the limit may finish up to this many times the daily limit, instead of stopping half done.
 FINISH_GRACE = float(text("LIMIT_FINISH_GRACE", "1.5") or "1.5")
+# How many tasks may run at the same time. Usage is only written when a task ends, so without this
+# one account could start parallel chats that each spend the full daily/weekly allowance. 0 means
+# no limit for that group. The global cap protects the host (every run holds a sandbox); size it to
+# the server -- roughly 10 concurrent runs is the comfort ceiling of a mid-size host.
+CONCURRENT_FREE = number("CONCURRENT_FREE", 1)
+CONCURRENT_PRO = number("CONCURRENT_PRO", 2)
+CONCURRENT_PREMIUM = number("CONCURRENT_PREMIUM", 4)
+CONCURRENT_BYOK = number("CONCURRENT_BYOK", 2)
+CONCURRENT_GLOBAL = number("CONCURRENT_GLOBAL", 10)
 
 SEARCH_API_KEY = text("BRAVE_API_KEY")
 # Managed search: Serper returns Google's results and Google News (good in Persian); Tavily returns results with
