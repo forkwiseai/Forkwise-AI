@@ -5,6 +5,7 @@ import { LogoMark } from "../../components/ui/Logo"
 import { usePageTitle } from "../../components/site/parts"
 import { useStore } from "../../lib/store"
 import { api, apiUrl } from "../../lib/api"
+import { track } from "../../lib/analytics"
 import { Button, CodeInput, Field, Input, Select, Steps, cx, useCooldown } from "../../dash/kit"
 import "../../dash/dash.css"
 import "../../dash/auth.css"
@@ -278,6 +279,7 @@ export function Register() {
         navigate("/verify?email=" + encodeURIComponent(data.email) + "&sent=1")
         return
       }
+      track("signup_complete", { method: "email" })
       signIn(data.user)
       await loadMe()
       navigate("/welcome")
@@ -343,6 +345,7 @@ export function Verify() {
     setError("")
     try {
       const data = await api.post("/api/auth/verify", { email, code: text })
+      track("signup_complete", { method: "email_verified" })
       signIn(data.user)
       await loadMe()
       navigate("/welcome")
