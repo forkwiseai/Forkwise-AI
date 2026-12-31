@@ -62,6 +62,16 @@ SMTP_PASS = text("SMTP_PASS")
 SMTP_FROM = text("SMTP_FROM", SMTP_USER)
 SMTP_TLS = flag("SMTP_TLS", True)
 OPEN_SIGNUP = flag("OPEN_SIGNUP", True)
+# Abuse limits for the unauthenticated email paths, per client address (see app/ratelimit.py).
+# The defaults leave room for a shared address -- an office, a classroom, a hackathon behind
+# one NAT -- while stopping one address from creating accounts or spraying verification and
+# password-reset emails without limit. 0 turns a limit off.
+SIGNUP_IP_PER_DAY = number("SIGNUP_IP_PER_DAY", 20)
+CODE_IP_PER_HOUR = number("CODE_IP_PER_HOUR", 30)
+# A ceiling on all verification and reset emails together, so a spray spread over many
+# addresses still cannot burn the sending domain's reputation in an hour. Raise it before
+# a launch moment that could honestly send more than this in an hour.
+CODE_GLOBAL_PER_HOUR = number("CODE_GLOBAL_PER_HOUR", 300)
 ADMIN_EMAILS = []
 for item in text("ADMIN_EMAILS").split(","):
     if item.strip():

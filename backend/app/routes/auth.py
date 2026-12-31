@@ -8,7 +8,7 @@ from fastapi import Request, HTTPException, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from app.routes import avatar
-from app import db, config, mailer, notify, plans, providers, security, twofactor
+from app import db, config, mailer, notify, plans, providers, ratelimit, security, twofactor
 
 COOKIE = "fw_session"
 SESSION_DAYS = 30
@@ -129,6 +129,50 @@ def client_ip(request):
     return request.client.host if request.client else ""
 
 
+def too_many(wait, what):
+    minutes = max(1, (wait + 59) // 60)
+    raise HTTPException(
+        status_code=429,
+        detail=what + " Wait about " + str(minutes) + " minute(s) and try again.",
+        headers={"Retry-After": str(wait)},
+    )
+
+
+def check_code_send(ip):
+    """Refuse early, before anything is created or changed, when this address (or the
+    site as a whole) has already sent as many verification and reset emails as allowed.
+    This only looks; limit_code_send() below does the counting when an email is sent."""
+    wait = ratelimit.retry_after("code:global", config.CODE_GLOBAL_PER_HOUR, 3600)
+    if ip:
+        wait = max(wait, ratelimit.retry_after("code:ip:" + ip, config.CODE_IP_PER_HOUR, 3600))
+    if wait:
+        too_many(wait, "Too many verification emails have been sent.")
+
+
+def limit_code_send(ip):
+    """Count one verification or reset email against the per-address and global hourly
+    limits, or refuse with 429. An attempt counts even if sending then fails: retrying
+    against a failing mail server is exactly what the limit is there to slow down."""
+    wait, stamp = ratelimit.reserve("code:global", config.CODE_GLOBAL_PER_HOUR, 3600)
+    if wait:
+        too_many(wait, "Too many verification emails have been sent.")
+    if ip:
+        wait, ip_stamp = ratelimit.reserve("code:ip:" + ip, config.CODE_IP_PER_HOUR, 3600)
+        if wait:
+            ratelimit.release("code:global", stamp)
+            too_many(wait, "Too many verification emails have been sent.")
+
+
+def limit_signup(ip):
+    """Count one new account against the per-address daily limit, or refuse with 429."""
+    if not ip:
+        return None
+    wait, stamp = ratelimit.reserve("signup:ip:" + ip, config.SIGNUP_IP_PER_DAY, 86400)
+    if wait:
+        too_many(wait, "Too many sign ups from this network.")
+    return stamp
+
+
 def code_email(name, code):
     text = "Hi " + name + ",\n\nYour Forkwise verification code is " + code + ".\nIt works for " + str(CODE_MINUTES) + " minutes.\n\nIf you did not create a Forkwise account, ignore this email."
     digits = ""
@@ -142,12 +186,13 @@ def code_email(name, code):
     return text, notify.layout("Confirm your email", paragraphs, footer_note="You asked for a Forkwise account with this address.")
 
 
-def send_code(user):
+def send_code(user, ip=""):
     email = user["email"]
     row = db.one_row("SELECT * FROM email_codes WHERE email = ?", (email,))
     if row and db.now() - row["last_sent"] < RESEND_SECONDS:
         wait = int(RESEND_SECONDS - (db.now() - row["last_sent"])) + 1
         raise HTTPException(status_code=429, detail="Wait " + str(wait) + " seconds before asking for another code.")
+    limit_code_send(ip)
     code = str(secrets.randbelow(900000) + 100000)
     salt = secrets.token_hex(8)
     text, page = code_email(user["name"] or "there", code)
@@ -179,6 +224,14 @@ def register(body: RegisterBody, request: Request, response: Response):
     if existing and existing["verified"]:
         raise HTTPException(status_code=409, detail="This email already has an account. Sign in instead.")
     needs_code = mailer.ready()
+    ip = client_ip(request)
+    if needs_code:
+        check_code_send(ip)
+    # Count the new account before creating it, so parallel sign ups from one address
+    # cannot all pass the check first. Signing up again with an unverified address
+    # creates nothing, so it is not counted here; its code email still counts.
+    if not existing:
+        limit_signup(ip)
     if existing:
         db.update("users", "id", existing["id"], {"name": name, "password_hash": hash_password(body.password)})
         user_id = existing["id"]
@@ -194,7 +247,7 @@ def register(body: RegisterBody, request: Request, response: Response):
         start_session(response, user_id, request, "signup")
         notify.welcome(user)
         return {"user": public_user(user)}
-    send_code(user)
+    send_code(user, ip)
     return {"pending": True, "email": email}
 
 
@@ -222,11 +275,11 @@ def verify(body: VerifyBody, request: Request, response: Response):
     return {"user": public_user(db.one_row("SELECT * FROM users WHERE id = ?", (user["id"],)))}
 
 
-def resend(body: ResendBody):
+def resend(body: ResendBody, request: Request):
     email = clean_email(body.email)
     user = db.one_row("SELECT * FROM users WHERE email = ?", (email,))
     if user and not user["verified"]:
-        send_code(user)
+        send_code(user, client_ip(request))
     return {"ok": True}
 
 
@@ -273,7 +326,7 @@ def login(body: LoginBody, request: Request, response: Response):
         raise HTTPException(status_code=401, detail="Wrong email or password.")
     if not user["verified"]:
         try:
-            send_code(user)
+            send_code(user, ip)
         except HTTPException:
             pass
         raise HTTPException(status_code=403, detail="verify_email")
@@ -388,12 +441,16 @@ def reset_email(name, link):
     return text, notify.layout("Reset your password", paragraphs, ("Choose a new password", link), footer_note="You asked for a password reset on forkwiseai.com.")
 
 
-def forgot(body: ForgotBody):
+def forgot(body: ForgotBody, request: Request):
     if not mailer.ready():
         raise HTTPException(status_code=503, detail="Password reset by email is not set up yet. Please contact support.")
     email = clean_email(body.email)
     if db.now() - RESET_SENT.get(email, 0) < RESEND_SECONDS:
         raise HTTPException(status_code=429, detail="We just sent a link. Wait a few seconds before asking again.")
+    # Reset emails share the verification-code limits: both are unauthenticated mail to an
+    # address the caller chose. Counted before the account lookup, so spraying addresses
+    # that have no account counts too and the answer reveals nothing about the address.
+    limit_code_send(client_ip(request))
     RESET_SENT[email] = db.now()
     user = db.one_row("SELECT * FROM users WHERE email = ?", (email,))
     if user:
