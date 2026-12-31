@@ -252,6 +252,17 @@ def clean_schema(value, depth=0):
     return node
 
 
+def tool_parameters(raw):
+    """Every tool must carry a parameters object. Stub tools have an empty property list, and some
+    providers reject the whole request with HTTP 422 when that field is missing."""
+    schema = clean_schema(raw)
+    if not isinstance(schema, dict) or schema.get("type") != "object" or not isinstance(schema.get("properties"), dict):
+        schema = {"type": "object", "properties": {}}
+    if isinstance(raw, dict) and raw.get("additionalProperties") is True:
+        schema["additionalProperties"] = True
+    return schema
+
+
 def clean_tools(tools):
     if not tools:
         return tools
@@ -269,9 +280,7 @@ def clean_tools(tools):
         cleaned = {"name": name}
         if isinstance(function.get("description"), str) and function["description"].strip():
             cleaned["description"] = function["description"][:4000]
-        schema = clean_schema(function.get("parameters"))
-        if schema is not None and schema.get("type") == "object" and len(schema.get("properties") or {}) > 0:
-            cleaned["parameters"] = schema
+        cleaned["parameters"] = tool_parameters(function.get("parameters"))
         result.append({"type": "function", "function": cleaned})
     return result
 
